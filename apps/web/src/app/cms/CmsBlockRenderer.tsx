@@ -430,18 +430,44 @@ export default function CmsBlockRenderer({
       }
     : {};
 
+  const DEFAULT_LIGHT_TEXTS = new Set([
+    '#ffffff',
+    '#fff',
+    '#f8fafc',
+    '#f1f5f9',
+    '#e2e8f0',
+    '#cbd5e1',
+    '#a066ff',
+    '#c084fc',
+  ]);
+
+  const resolveHeadingColor = (raw?: string) => {
+    if (!raw || DEFAULT_LIGHT_TEXTS.has(raw.trim().toLowerCase())) {
+      return 'var(--ac-heading, #f8fafc)';
+    }
+    return raw;
+  };
+
+  const resolveBodyColor = (raw?: string) => {
+    if (!raw || DEFAULT_LIGHT_TEXTS.has(raw.trim().toLowerCase())) {
+      return 'var(--ac-prose, #cbd5e1)';
+    }
+    return raw;
+  };
+
   const renderInner = (): React.ReactNode => {
     switch (block.type) {
       case 'heading1':
         return (
           <h1
             style={{
-              fontFamily: "'Outfit', sans-serif",
-              fontSize: 'clamp(2rem, 3.6vw, 2.85rem)',
-              fontWeight: 800,
-              lineHeight: 1.12,
+              fontFamily: "'Source Serif 4', Georgia, serif",
+              fontSize: 'clamp(1.75rem, 3vw, 2.35rem)',
+              fontWeight: 700,
+              lineHeight: 1.2,
+              letterSpacing: '-0.02em',
               textAlign: block.align || 'left',
-              color: block.color || '#ffffff',
+              color: resolveHeadingColor(block.color),
               margin: '0.35rem 0',
               ...typographyOverrides,
               ...getGradientStyle(block.gradientText),
@@ -455,15 +481,16 @@ export default function CmsBlockRenderer({
         return (
           <h2
             style={{
-              fontFamily: "'Outfit', sans-serif",
-              fontSize: 'clamp(1.5rem, 2.6vw, 2.05rem)',
+              fontFamily: "'Source Serif 4', Georgia, serif",
+              fontSize: 'clamp(1.4rem, 2.2vw, 1.8rem)',
               fontWeight: 700,
-              lineHeight: 1.2,
+              lineHeight: 1.25,
+              letterSpacing: '-0.015em',
               textAlign: block.align || 'left',
-              color: block.color || '#a066ff',
+              color: resolveHeadingColor(block.color),
               margin: '0.35rem 0',
               paddingBottom: '0.45rem',
-              borderBottom: '1px solid rgba(168, 85, 247, 0.22)',
+              borderBottom: '1px solid var(--ac-border, rgba(255, 255, 255, 0.1))',
               ...typographyOverrides,
             }}
           >
@@ -477,11 +504,11 @@ export default function CmsBlockRenderer({
             {block.subtitle && (
               <div
                 style={{
-                  fontFamily: 'monospace',
-                  fontSize: '0.75rem',
+                  fontFamily: "'JetBrains Mono', monospace",
+                  fontSize: '0.72rem',
                   fontWeight: 700,
-                  letterSpacing: '0.16em',
-                  color: '#c084fc',
+                  letterSpacing: '0.12em',
+                  color: 'var(--ac-accent, #6366f1)',
                   marginBottom: '0.25rem',
                 }}
               >
@@ -490,10 +517,10 @@ export default function CmsBlockRenderer({
             )}
             <h3
               style={{
-                fontFamily: "'Outfit', sans-serif",
-                fontSize: '1.4rem',
+                fontFamily: "'Plus Jakarta Sans', 'Inter', sans-serif",
+                fontSize: '1.25rem',
                 fontWeight: 700,
-                color: block.color || '#f1f5f9',
+                color: resolveHeadingColor(block.color),
                 margin: 0,
                 ...typographyOverrides,
               }}
@@ -504,19 +531,19 @@ export default function CmsBlockRenderer({
         );
 
       case 'paragraph': {
-        const sizeMap = { sm: '0.9rem', md: '1.02rem', lg: '1.16rem', xl: '1.32rem' };
+        const sizeMap = { sm: '0.9rem', md: '1rem', lg: '1.12rem', xl: '1.25rem' };
         const hasBg = block.bgColor && block.bgColor !== 'transparent';
         return (
           <p
             style={{
               fontSize: sizeMap[block.fontSize || 'md'],
-              lineHeight: 1.75,
+              lineHeight: 1.78,
               textAlign: block.align || 'left',
-              color: block.color || '#cbd5e1',
+              color: resolveBodyColor(block.color),
               backgroundColor: hasBg ? block.bgColor : 'transparent',
               padding: hasBg ? '1.25rem 1.5rem' : 0,
               borderRadius: hasBg ? '12px' : 0,
-              border: hasBg ? '1px solid rgba(255,255,255,0.08)' : 'none',
+              border: hasBg ? '1px solid var(--ac-border, rgba(255,255,255,0.08))' : 'none',
               whiteSpace: 'pre-wrap',
               margin: 0,
               ...typographyOverrides,
@@ -746,15 +773,14 @@ export default function CmsBlockRenderer({
                 style={{
                   background: 'var(--ac-surface, #10131c)',
                   border: '1px solid var(--ac-border, rgba(255, 255, 255, 0.08))',
-                  borderTop: `3px solid ${col.accent || 'var(--ac-accent, #6366f1)'}`,
                   borderRadius: '12px',
-                  padding: '1.35rem 1.4rem',
+                  padding: '1.4rem 1.45rem',
                 }}
               >
                 <h4
                   style={{
-                    fontFamily: "'Outfit', sans-serif",
-                    fontSize: '1.14rem',
+                    fontFamily: "'Plus Jakarta Sans', 'Inter', sans-serif",
+                    fontSize: '1.08rem',
                     fontWeight: 700,
                     color: 'var(--ac-heading, #f8fafc)',
                     margin: '0 0 0.55rem 0',
@@ -764,9 +790,9 @@ export default function CmsBlockRenderer({
                 </h4>
                 <p
                   style={{
-                    fontSize: '0.94rem',
-                    lineHeight: 1.6,
-                    color: '#cbd5e1',
+                    fontSize: '0.93rem',
+                    lineHeight: 1.68,
+                    color: 'var(--ac-prose, #cbd5e1)',
                     margin: 0,
                     whiteSpace: 'pre-wrap',
                   }}
@@ -812,8 +838,8 @@ export default function CmsBlockRenderer({
             style={{
               background: variantConfig.bg,
               border: `1px solid ${variantConfig.border}`,
-              borderLeft: `3.5px solid ${variantConfig.accent}`,
-              borderRadius: '12px',
+              borderLeft: `3px solid ${variantConfig.accent}`,
+              borderRadius: '0 10px 10px 0',
               padding: '1.15rem 1.35rem',
               display: 'flex',
               gap: '0.85rem',
@@ -1115,7 +1141,7 @@ export default function CmsBlockRenderer({
                 display: 'flex',
                 flexDirection: 'column',
                 gap: '0.6rem',
-                color: block.color || '#e2e8f0',
+                color: resolveBodyColor(block.color),
                 fontSize: '0.98rem',
                 lineHeight: 1.65,
                 ...typographyOverrides,
@@ -1137,7 +1163,7 @@ export default function CmsBlockRenderer({
               display: 'flex',
               flexDirection: 'column',
               gap: '0.65rem',
-              color: block.color || '#e2e8f0',
+              color: resolveBodyColor(block.color),
               fontSize: '0.98rem',
               lineHeight: 1.65,
               ...typographyOverrides,
@@ -1171,19 +1197,20 @@ export default function CmsBlockRenderer({
           <blockquote
             style={{
               margin: 0,
-              padding: '1.25rem 1.5rem',
+              padding: '1.2rem 1.45rem',
               background: 'var(--ac-surface, rgba(255, 255, 255, 0.03))',
               border: '1px solid var(--ac-border, rgba(255, 255, 255, 0.1))',
-              borderLeft: '3.5px solid var(--ac-accent, #6366f1)',
-              borderRadius: '12px',
+              borderLeft: '3px solid var(--ac-accent, #6366f1)',
+              borderRadius: '0 10px 10px 0',
             }}
           >
             <p
               style={{
                 margin: 0,
-                fontSize: '1.08rem',
+                fontFamily: "'Source Serif 4', Georgia, serif",
+                fontSize: '1.12rem',
                 fontStyle: 'italic',
-                color: block.color || 'var(--ac-heading, #f1f5f9)',
+                color: resolveHeadingColor(block.color),
                 lineHeight: 1.65,
                 ...typographyOverrides,
               }}
@@ -1626,7 +1653,6 @@ export default function CmsBlockRenderer({
                 style={{
                   background: 'var(--ac-surface, #10131c)',
                   border: '1px solid var(--ac-border, rgba(255, 255, 255, 0.08))',
-                  borderTop: `3px solid ${s.accent || 'var(--ac-accent, #6366f1)'}`,
                   borderRadius: '12px',
                   padding: '1.3rem 1.25rem',
                   textAlign: 'left',
@@ -1637,8 +1663,8 @@ export default function CmsBlockRenderer({
               >
                 <div
                   style={{
-                    fontFamily: "'Outfit', sans-serif",
-                    fontSize: '1.9rem',
+                    fontFamily: "'Plus Jakarta Sans', sans-serif",
+                    fontSize: '1.85rem',
                     fontWeight: 700,
                     color: 'var(--ac-heading, #f8fafc)',
                     lineHeight: 1.05,
