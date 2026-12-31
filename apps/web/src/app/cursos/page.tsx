@@ -18,6 +18,8 @@ import {
   Play,
   ArrowRight,
   GraduationCap,
+  Sun,
+  Moon,
 } from 'lucide-react';
 import DashboardComponent from '../DashboardComponent';
 import { CmsCourse, resolveCourseGovernance } from '../cms/CmsBlockTypes';
@@ -92,6 +94,26 @@ export default function CursosPage() {
     'destacados' | 'titulo' | 'puntos' | 'duracion' | 'calificacion'
   >('destacados');
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
+  const [academyTheme, setAcademyTheme] = useState<'dark' | 'light'>('light');
+
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      const saved = localStorage.getItem('cp_academy_theme');
+      if (saved === 'dark' || saved === 'light') {
+        setAcademyTheme(saved);
+      }
+    }
+  }, []);
+
+  const toggleAcademyTheme = () => {
+    setAcademyTheme((prev) => {
+      const next = prev === 'light' ? 'dark' : 'light';
+      if (typeof window !== 'undefined') {
+        localStorage.setItem('cp_academy_theme', next);
+      }
+      return next;
+    });
+  };
 
   const loadCatalog = useCallback(async () => {
     setLoading(true);
@@ -296,7 +318,7 @@ export default function CursosPage() {
 
   return (
     <DashboardComponent allowPublic>
-      <div className="ac-page-bg">
+      <div className="ac-page-bg" data-academy-theme={academyTheme}>
         <div className="ac-container">
           {/* HERO EDITORIAL */}
           <header className="ac-catalog-hero">
@@ -318,6 +340,15 @@ export default function CursosPage() {
               <div className="ac-stat-pill">
                 <strong>{totalLabs}</strong> laboratorios
               </div>
+              <button
+                type="button"
+                onClick={toggleAcademyTheme}
+                className="ac-btn-ghost"
+                style={{ padding: '0.5rem 0.85rem', fontSize: '0.78rem' }}
+              >
+                {academyTheme === 'light' ? <Moon size={14} /> : <Sun size={14} />}
+                {academyTheme === 'light' ? 'Modo Oscuro' : 'Modo Claro'}
+              </button>
               {isLoggedIn && progressCounts.completados > 0 && (
                 <div
                   className="ac-stat-pill"

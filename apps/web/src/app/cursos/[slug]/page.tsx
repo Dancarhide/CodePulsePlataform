@@ -40,6 +40,8 @@ import {
   FolderDown,
   Trophy,
   Share2,
+  Sun,
+  Moon,
 } from 'lucide-react';
 import DashboardComponent from '../../DashboardComponent';
 import CmsBlockRenderer, { getVideoEmbedUrl } from '../../cms/CmsBlockRenderer';
@@ -136,7 +138,27 @@ export default function CourseStudentViewerPage() {
   const [sidebarOpenModules, setSidebarOpenModules] = useState<Record<string, boolean>>({});
   const [syllabusSearch, setSyllabusSearch] = useState('');
   const [readingProgress, setReadingProgress] = useState(0);
+  const [academyTheme, setAcademyTheme] = useState<'dark' | 'light'>('light');
   const [recordsByKey, setRecordsByKey] = useState<Record<string, any>>({});
+
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      const saved = localStorage.getItem('cp_academy_theme');
+      if (saved === 'dark' || saved === 'light') {
+        setAcademyTheme(saved);
+      }
+    }
+  }, []);
+
+  const toggleAcademyTheme = () => {
+    setAcademyTheme((prev) => {
+      const next = prev === 'light' ? 'dark' : 'light';
+      if (typeof window !== 'undefined') {
+        localStorage.setItem('cp_academy_theme', next);
+      }
+      return next;
+    });
+  };
   const [solvedBlocksMap, setSolvedBlocksMap] = useState<Record<string, boolean>>({});
 
   // Toast de celebración XP
@@ -966,7 +988,7 @@ export default function CourseStudentViewerPage() {
   if (viewMode === 'overview' || (!enrolled && !isStaff)) {
     return (
       <DashboardComponent allowPublic>
-        <div className="ac-page-bg">
+        <div className="ac-page-bg" data-academy-theme={academyTheme}>
           {/* HERO DE FICHA */}
           <section className="ac-landing-hero">
             <div className="ac-landing-grid">
@@ -992,12 +1014,12 @@ export default function CourseStudentViewerPage() {
                 <h1
                   style={{
                     fontFamily: "'Outfit', sans-serif",
-                    fontSize: 'clamp(1.95rem, 3.8vw, 2.8rem)',
-                    fontWeight: 800,
+                    fontSize: 'clamp(1.95rem, 3.8vw, 2.7rem)',
+                    fontWeight: 700,
                     letterSpacing: '-0.025em',
-                    lineHeight: 1.12,
+                    lineHeight: 1.15,
                     margin: '0 0 1rem',
-                    color: '#ffffff',
+                    color: 'var(--ac-heading)',
                   }}
                 >
                   {course.titulo}
@@ -1005,9 +1027,9 @@ export default function CourseStudentViewerPage() {
 
                 <p
                   style={{
-                    fontSize: '1.04rem',
-                    lineHeight: 1.65,
-                    color: '#cbd5e1',
+                    fontSize: '1.02rem',
+                    lineHeight: 1.68,
+                    color: 'var(--ac-prose)',
                     margin: '0 0 1.4rem',
                     maxWidth: 650,
                   }}
@@ -1553,7 +1575,7 @@ export default function CourseStudentViewerPage() {
   const videoPosKey = activeItem ? `cp_video_pos_${slug}_${activeItem.unitKey}` : '';
 
   return (
-    <div className="ac-player-root" style={playerThemeStyle}>
+    <div className="ac-player-root" data-academy-theme={academyTheme} style={playerThemeStyle}>
       {/* HEADER COMPACTO EXCLUSIVO DEL PLAYER (SIN NAVBAR GIGANTE NI FOOTER) */}
       <header className="ac-player-topbar">
         <div className="ac-reading-bar-track">
@@ -1574,7 +1596,7 @@ export default function CourseStudentViewerPage() {
                 fontFamily: "'Outfit', sans-serif",
                 fontWeight: 700,
                 fontSize: '0.96rem',
-                color: '#ffffff',
+                color: 'var(--ac-heading)',
                 whiteSpace: 'nowrap',
                 overflow: 'hidden',
                 textOverflow: 'ellipsis',
@@ -1585,15 +1607,15 @@ export default function CourseStudentViewerPage() {
           </div>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexShrink: 0 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexShrink: 0 }}>
           {/* Indicador compacto de progreso */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
             <div
               style={{
-                width: 84,
+                width: 78,
                 height: 6,
                 borderRadius: 999,
-                background: 'rgba(255,255,255,0.08)',
+                background: 'var(--ac-surface-3)',
                 overflow: 'hidden',
               }}
             >
@@ -1601,40 +1623,45 @@ export default function CourseStudentViewerPage() {
                 style={{
                   height: '100%',
                   width: `${progressPercent}%`,
-                  background: canEarnCert ? '#10b981' : '#8b5cf6',
+                  background: canEarnCert ? 'var(--ac-emerald)' : 'var(--ac-accent)',
                   transition: 'width 0.3s ease',
                 }}
               />
             </div>
-            <span style={{ fontSize: '0.78rem', fontWeight: 700, color: '#e2e8f0' }}>
+            <span style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--ac-heading)' }}>
               {progressPercent}%
             </span>
           </div>
 
-          {/* Botón Certificado si aplica */}
+          {/* Botón único y sobrio de Certificado */}
           {canEarnCert && (
             <button
               type="button"
               disabled={issuingCert}
               onClick={handleIssueCertificate}
+              className="ac-btn-ghost"
               style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '0.38rem',
-                padding: '0.45rem 0.85rem',
-                borderRadius: '9px',
-                border: 'none',
-                background: '#10b981',
-                color: '#052e16',
-                fontWeight: 800,
+                padding: '0.42rem 0.8rem',
                 fontSize: '0.76rem',
-                cursor: 'pointer',
+                borderColor: 'rgba(16, 185, 129, 0.45)',
+                color: 'var(--ac-emerald)',
               }}
             >
               <Award size={14} />
               {issuingCert ? 'Emitiendo...' : 'Certificado'}
             </button>
           )}
+
+          {/* Switch Modo Claro Académico / Modo Oscuro */}
+          <button
+            type="button"
+            onClick={toggleAcademyTheme}
+            className="ac-btn-ghost"
+            style={{ padding: '0.42rem 0.68rem', fontSize: '0.76rem' }}
+            title={academyTheme === 'light' ? 'Cambiar a Modo Oscuro' : 'Cambiar a Modo Claro Académico'}
+          >
+            {academyTheme === 'light' ? <Moon size={14} /> : <Sun size={14} />}
+          </button>
 
           {/* Info de la ficha */}
           <button
@@ -1814,12 +1841,12 @@ export default function CourseStudentViewerPage() {
                     <h1
                       style={{
                         fontFamily: "'Outfit', sans-serif",
-                        fontSize: 'clamp(1.45rem, 2.8vw, 1.95rem)',
-                        fontWeight: 800,
+                        fontSize: 'clamp(1.45rem, 2.6vw, 1.85rem)',
+                        fontWeight: 700,
                         letterSpacing: '-0.02em',
                         margin: 0,
-                        color: '#ffffff',
-                        lineHeight: 1.2,
+                        color: 'var(--ac-heading)',
+                        lineHeight: 1.22,
                       }}
                     >
                       {activeItem.lesson.titulo}
@@ -1829,15 +1856,16 @@ export default function CourseStudentViewerPage() {
                   <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexWrap: 'wrap' }}>
                     <span
                       style={{
-                        padding: '0.35rem 0.7rem',
-                        borderRadius: '999px',
-                        background: 'var(--ac-accent-soft)',
-                        color: '#c4b5fd',
-                        fontSize: '0.76rem',
-                        fontWeight: 700,
+                        padding: '0.32rem 0.65rem',
+                        borderRadius: '8px',
+                        background: 'var(--ac-surface-2)',
+                        border: '1px solid var(--ac-border)',
+                        color: 'var(--ac-muted)',
+                        fontSize: '0.75rem',
+                        fontWeight: 600,
                       }}
                     >
-                      +{activeItem.pesoPuntos} XP
+                      {activeItem.pesoPuntos} pts
                     </span>
 
                     {activeItem.unitFormat === 'leccion' && (
@@ -2260,48 +2288,48 @@ export default function CourseStudentViewerPage() {
                   </form>
                 )}
 
-                {/* TARJETA DE GRADUACIÓN AL ALCANZAR 100% */}
-                {progressPercent >= 100 && (
+                {/* TARJETA FORMAL DE CIERRE (SOLO EN LA ÚLTIMA UNIDAD AL 100%) */}
+                {progressPercent >= 100 && currentFlatIdx === flatLessons.length - 1 && (
                   <div
                     style={{
                       marginTop: '2.5rem',
-                      padding: '1.75rem',
-                      borderRadius: '18px',
-                      background:
-                        'linear-gradient(135deg, rgba(16, 185, 129, 0.14), rgba(139, 92, 246, 0.14) 60%, #0e1018 100%)',
-                      border: '1px solid rgba(16, 185, 129, 0.4)',
+                      padding: '1.6rem 1.75rem',
+                      borderRadius: '14px',
+                      background: 'var(--ac-surface)',
+                      border: '1px solid var(--ac-border-strong)',
                       display: 'flex',
                       flexWrap: 'wrap',
                       alignItems: 'center',
                       justifyContent: 'space-between',
                       gap: '1.25rem',
+                      boxShadow: 'var(--ac-shadow)',
                     }}
                   >
                     <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
                       <div
                         style={{
-                          width: 52,
-                          height: 52,
-                          borderRadius: '14px',
-                          background: 'rgba(16, 185, 129, 0.18)',
-                          border: '1px solid rgba(16, 185, 129, 0.45)',
+                          width: 46,
+                          height: 46,
+                          borderRadius: '12px',
+                          background: 'rgba(16, 185, 129, 0.12)',
+                          border: '1px solid rgba(16, 185, 129, 0.3)',
                           display: 'flex',
                           alignItems: 'center',
                           justifyContent: 'center',
                           flexShrink: 0,
                         }}
                       >
-                        <Trophy size={26} color="#34d399" />
+                        <Trophy size={22} color="var(--ac-emerald)" />
                       </div>
                       <div>
-                        <div style={{ fontSize: '0.72rem', fontWeight: 700, color: '#34d399', textTransform: 'uppercase', letterSpacing: '0.08em' }}>
-                          ¡Graduación completada!
+                        <div style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--ac-emerald)', textTransform: 'uppercase', letterSpacing: '0.07em' }}>
+                          Programa acreditado
                         </div>
-                        <h3 style={{ fontFamily: "'Outfit', sans-serif", fontSize: '1.3rem', margin: '0.15rem 0 0.25rem' }}>
-                          Completaste el 100% de {course.titulo}
+                        <h3 style={{ fontFamily: "'Outfit', sans-serif", fontSize: '1.2rem', fontWeight: 700, margin: '0.15rem 0 0.2rem', color: 'var(--ac-heading)' }}>
+                          Has finalizado {course.titulo}
                         </h3>
-                        <p style={{ margin: 0, fontSize: '0.84rem', color: '#cbd5e1' }}>
-                          Acreditaste {completedUnitsCount} unidades y sumaste <strong>+{earnedPoints} XP</strong> a tu perfil.
+                        <p style={{ margin: 0, fontSize: '0.84rem', color: 'var(--ac-muted)' }}>
+                          {completedUnitsCount} de {flatLessons.length} unidades completadas · {earnedPoints} pts obtenidos.
                         </p>
                       </div>
                     </div>
@@ -2313,10 +2341,9 @@ export default function CourseStudentViewerPage() {
                           disabled={issuingCert}
                           onClick={handleIssueCertificate}
                           className="ac-btn-primary"
-                          style={{ background: '#10b981', color: '#052e16', fontWeight: 700 }}
                         >
-                          <Award size={16} />
-                          {certificate ? 'Ver / Descargar Certificado' : 'Emitir Certificado Oficial'}
+                          <Award size={15} />
+                          {certificate ? 'Ver Certificado Oficial' : 'Emitir Certificado'}
                         </button>
                       )}
                       <a
@@ -2331,7 +2358,7 @@ export default function CourseStudentViewerPage() {
                         rel="noreferrer"
                         className="ac-btn-ghost"
                       >
-                        <Share2 size={15} /> Compartir logro
+                        <Share2 size={14} /> Compartir
                       </a>
                     </div>
                   </div>
@@ -2428,11 +2455,11 @@ export default function CourseStudentViewerPage() {
             }}
           >
             <div>
-              <div style={{ fontFamily: "'Outfit', sans-serif", fontWeight: 700, fontSize: '0.95rem', color: '#ffffff' }}>
+              <div style={{ fontFamily: "'Outfit', sans-serif", fontWeight: 700, fontSize: '0.94rem', color: 'var(--ac-heading)' }}>
                 Temario del curso
               </div>
-              <div style={{ fontSize: '0.74rem', color: '#94a3b8' }}>
-                {completedUnitsCount} de {flatLessons.length} clases · {earnedPoints}/{totalPoints} XP
+              <div style={{ fontSize: '0.74rem', color: 'var(--ac-muted)' }}>
+                {completedUnitsCount} de {flatLessons.length} clases · {earnedPoints}/{totalPoints} pts
               </div>
             </div>
             <button
@@ -2466,40 +2493,6 @@ export default function CourseStudentViewerPage() {
           </div>
 
           <div className="ac-player-sidebar-scroll">
-            {canEarnCert && (
-              <div
-                style={{
-                  marginBottom: '0.85rem',
-                  padding: '0.85rem',
-                  borderRadius: '12px',
-                  background: 'rgba(16, 185, 129, 0.1)',
-                  border: '1px solid rgba(16, 185, 129, 0.35)',
-                }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.76rem', fontWeight: 700, color: '#34d399', marginBottom: '0.5rem' }}>
-                  <ShieldCheck size={15} /> ¡Certificado listo para emitir!
-                </div>
-                <button
-                  type="button"
-                  disabled={issuingCert}
-                  onClick={handleIssueCertificate}
-                  style={{
-                    width: '100%',
-                    padding: '0.52rem',
-                    borderRadius: '8px',
-                    border: 'none',
-                    background: '#10b981',
-                    color: '#052e16',
-                    fontWeight: 700,
-                    fontSize: '0.78rem',
-                    cursor: 'pointer',
-                  }}
-                >
-                  {certificate ? 'Ver mi Certificado' : 'Generar Certificado PDF'}
-                </button>
-              </div>
-            )}
-
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.55rem' }}>
               {course.modulos.map((mod, mIdx) => {
                 const q = syllabusSearch.trim().toLowerCase();
@@ -2556,7 +2549,7 @@ export default function CourseStudentViewerPage() {
                           style={{
                             fontSize: '0.84rem',
                             fontWeight: 600,
-                            color: '#f1f5f9',
+                            color: 'var(--ac-heading)',
                             lineHeight: 1.35,
                             display: '-webkit-box',
                             WebkitLineClamp: 2,
@@ -2615,26 +2608,7 @@ export default function CourseStudentViewerPage() {
                                 setMobileDrawerOpen(false);
                                 window.scrollTo({ top: 0, behavior: 'smooth' });
                               }}
-                              style={{
-                                width: '100%',
-                                display: 'flex',
-                                alignItems: 'center',
-                                justifyContent: 'space-between',
-                                gap: '0.5rem',
-                                textAlign: 'left',
-                                padding: '0.58rem 0.65rem',
-                                borderRadius: '8px',
-                                border: 'none',
-                                borderLeft: isCurrent ? '2.5px solid #a78bfa' : '2.5px solid transparent',
-                                background: isCurrent ? 'rgba(139, 92, 246, 0.14)' : 'transparent',
-                                color: isSeqLocked
-                                  ? '#475569'
-                                  : isCurrent
-                                    ? '#ffffff'
-                                    : '#cbd5e1',
-                                cursor: isSeqLocked ? 'not-allowed' : 'pointer',
-                                transition: 'background 0.15s ease',
-                              }}
+                              className={`ac-syllabus-item ${isCurrent ? 'active' : ''}`}
                             >
                               <span
                                 style={{

@@ -176,10 +176,11 @@ export function renderRichInline(text?: string): React.ReactNode {
         <mark
           key={idx}
           style={{
-            background: 'linear-gradient(90deg, rgba(168,85,247,0.35), rgba(160, 102, 255,0.35))',
-            color: '#ffffff',
-            padding: '0.08rem 0.38rem',
+            background: 'var(--ac-accent-soft, rgba(99, 102, 241, 0.14))',
+            color: 'inherit',
+            padding: '0.06rem 0.34rem',
             borderRadius: '4px',
+            fontWeight: 600,
           }}
         >
           {part.slice(2, -2)}
@@ -201,12 +202,12 @@ export function renderRichInline(text?: string): React.ReactNode {
         <code
           key={idx}
           style={{
-            fontFamily: "'Fira Code', Consolas, monospace",
-            fontSize: '0.88em',
-            background: 'rgba(168, 85, 247, 0.18)',
-            border: '1px solid rgba(168, 85, 247, 0.35)',
-            color: '#f0abfc',
-            padding: '0.1rem 0.4rem',
+            fontFamily: "'JetBrains Mono', 'Fira Code', Consolas, monospace",
+            fontSize: '0.86em',
+            background: 'var(--ac-surface-2, rgba(255, 255, 255, 0.07))',
+            border: '1px solid var(--ac-border, rgba(255, 255, 255, 0.12))',
+            color: 'var(--ac-accent-bright, #818cf8)',
+            padding: '0.1rem 0.38rem',
             borderRadius: '5px',
           }}
         >
@@ -529,14 +530,15 @@ export default function CmsBlockRenderer({
       case 'banner':
         return (
           <div
+            data-cms-banner="true"
             style={{
               background:
-                block.bannerGradient || 'linear-gradient(135deg, #4c1d95 0%, #3b1b8c 100%)',
-              borderRadius: '18px',
-              padding: '2.4rem 2.2rem',
+                block.bannerGradient || 'linear-gradient(135deg, #1e293b 0%, #0f172a 100%)',
+              borderRadius: '16px',
+              padding: '2.2rem 2.1rem',
               textAlign: block.align || 'left',
-              border: '1px solid rgba(255,255,255,0.16)',
-              boxShadow: '0 18px 40px rgba(0,0,0,0.4)',
+              border: '1px solid rgba(255,255,255,0.12)',
+              boxShadow: 'var(--ac-shadow, 0 14px 36px rgba(0,0,0,0.35))',
             }}
           >
             {block.badgeText && (
@@ -742,18 +744,19 @@ export default function CmsBlockRenderer({
               <div
                 key={idx}
                 style={{
-                  background: 'rgba(14, 8, 26, 0.9)',
-                  border: `1px solid ${col.accent || 'rgba(168, 85, 247, 0.35)'}`,
-                  borderRadius: '14px',
-                  padding: '1.4rem',
+                  background: 'var(--ac-surface, #10131c)',
+                  border: '1px solid var(--ac-border, rgba(255, 255, 255, 0.08))',
+                  borderTop: `3px solid ${col.accent || 'var(--ac-accent, #6366f1)'}`,
+                  borderRadius: '12px',
+                  padding: '1.35rem 1.4rem',
                 }}
               >
                 <h4
                   style={{
                     fontFamily: "'Outfit', sans-serif",
-                    fontSize: '1.22rem',
+                    fontSize: '1.14rem',
                     fontWeight: 700,
-                    color: col.accent || '#c084fc',
+                    color: 'var(--ac-heading, #f8fafc)',
                     margin: '0 0 0.55rem 0',
                   }}
                 >
@@ -1318,9 +1321,9 @@ export default function CmsBlockRenderer({
           return (
             <div
               style={{
-                height: '2px',
+                height: '1px',
                 width: '100%',
-                background: 'linear-gradient(90deg, transparent, #9333ea, #a000ff, transparent)',
+                background: 'var(--ac-border-strong, rgba(255,255,255,0.12))',
                 margin: '0.75rem 0',
               }}
             />
@@ -1613,11 +1616,11 @@ export default function CmsBlockRenderer({
               <div
                 key={idx}
                 style={{
-                  background: '#0e1018',
-                  border: '1px solid rgba(255, 255, 255, 0.08)',
-                  borderTop: `3px solid ${s.accent || '#8b5cf6'}`,
-                  borderRadius: '14px',
-                  padding: '1.35rem 1.25rem',
+                  background: 'var(--ac-surface, #10131c)',
+                  border: '1px solid var(--ac-border, rgba(255, 255, 255, 0.08))',
+                  borderTop: `3px solid ${s.accent || 'var(--ac-accent, #6366f1)'}`,
+                  borderRadius: '12px',
+                  padding: '1.3rem 1.25rem',
                   textAlign: 'left',
                   display: 'flex',
                   flexDirection: 'column',
@@ -1627,9 +1630,9 @@ export default function CmsBlockRenderer({
                 <div
                   style={{
                     fontFamily: "'Outfit', sans-serif",
-                    fontSize: '2.1rem',
-                    fontWeight: 800,
-                    color: s.accent || '#a78bfa',
+                    fontSize: '1.9rem',
+                    fontWeight: 700,
+                    color: 'var(--ac-heading, #f8fafc)',
                     lineHeight: 1.05,
                     letterSpacing: '-0.02em',
                   }}
@@ -1639,9 +1642,9 @@ export default function CmsBlockRenderer({
                 <div
                   style={{
                     fontSize: '0.88rem',
-                    fontWeight: 500,
-                    lineHeight: 1.55,
-                    color: '#cbd5e1',
+                    fontWeight: 400,
+                    lineHeight: 1.58,
+                    color: 'var(--ac-prose, #cbd5e1)',
                   }}
                 >
                   {s.label}
@@ -1668,10 +1671,10 @@ export default function CmsBlockRenderer({
                 key={idx}
                 style={{
                   position: 'relative',
-                  background: '#0e1018',
-                  border: '1px solid rgba(255, 255, 255, 0.08)',
-                  borderRadius: '16px',
-                  padding: '1.35rem 1.3rem',
+                  background: 'var(--ac-surface, #10131c)',
+                  border: '1px solid var(--ac-border, rgba(255, 255, 255, 0.08))',
+                  borderRadius: '12px',
+                  padding: '1.3rem 1.25rem',
                   display: 'flex',
                   flexDirection: 'column',
                   gap: '0.55rem',
