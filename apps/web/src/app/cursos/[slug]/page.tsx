@@ -860,8 +860,8 @@ export default function CourseStudentViewerPage() {
   // =========================================================
   if (loading) {
     return (
-      <DashboardComponent allowPublic>
-        <div className="ac-page-bg">
+      <DashboardComponent allowPublic lightNavbar={academyTheme === 'light'}>
+        <div className="ac-page-bg" data-academy-theme={academyTheme}>
           <div className="ac-landing-hero">
             <div className="ac-landing-grid">
               <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
@@ -897,8 +897,8 @@ export default function CourseStudentViewerPage() {
   // =========================================================
   if (notFound || !course) {
     return (
-      <DashboardComponent allowPublic>
-        <div className="ac-page-bg">
+      <DashboardComponent allowPublic lightNavbar={academyTheme === 'light'}>
+        <div className="ac-page-bg" data-academy-theme={academyTheme}>
           <div className="ac-container" style={{ textAlign: 'center', paddingTop: '6rem' }}>
             <h2 style={{ fontFamily: "'Outfit', sans-serif", fontSize: '2rem', marginBottom: '0.75rem' }}>
               Curso no encontrado
@@ -920,8 +920,8 @@ export default function CourseStudentViewerPage() {
   // =========================================================
   if (isBlockedByState) {
     return (
-      <DashboardComponent allowPublic>
-        <div className="ac-page-bg">
+      <DashboardComponent allowPublic lightNavbar={academyTheme === 'light'}>
+        <div className="ac-page-bg" data-academy-theme={academyTheme}>
           <div className="ac-container" style={{ maxWidth: 680, paddingTop: '5rem', textAlign: 'center' }}>
             <div
               style={{
@@ -987,7 +987,7 @@ export default function CourseStudentViewerPage() {
   // =========================================================
   if (viewMode === 'overview' || (!enrolled && !isStaff)) {
     return (
-      <DashboardComponent allowPublic>
+      <DashboardComponent allowPublic lightNavbar={academyTheme === 'light'}>
         <div className="ac-page-bg" data-academy-theme={academyTheme}>
           {/* HERO DE FICHA */}
           <section className="ac-landing-hero">

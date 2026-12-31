@@ -317,7 +317,7 @@ export default function CursosPage() {
   const totalLabs = courses.reduce((s, c) => s + Number(c.total_laboratorios || 0), 0);
 
   return (
-    <DashboardComponent allowPublic>
+    <DashboardComponent allowPublic lightNavbar={academyTheme === 'light'}>
       <div className="ac-page-bg" data-academy-theme={academyTheme}>
         <div className="ac-container">
           {/* HERO EDITORIAL */}

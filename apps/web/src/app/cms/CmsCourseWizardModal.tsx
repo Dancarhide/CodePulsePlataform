@@ -50,6 +50,16 @@ export default function CmsCourseWizardModal({
   onComplete: (course: CmsCourse) => void;
 }) {
   const [step, setStep] = useState<1 | 2>(1);
+  const [modalTheme, setModalTheme] = useState<'light' | 'dark'>('light');
+
+  React.useEffect(() => {
+    try {
+      const saved = localStorage.getItem('cp_academy_theme');
+      if (saved === 'dark' || saved === 'light') setModalTheme(saved);
+    } catch {
+      // ignore
+    }
+  }, []);
 
   // Paso 1: Idea del curso
   const [topic, setTopic] = useState('');
@@ -255,12 +265,13 @@ export default function CmsCourseWizardModal({
 
   return (
     <div
+      data-academy-theme={modalTheme}
       style={{
         position: 'fixed',
         inset: 0,
         zIndex: 9999,
-        background: 'rgba(4, 2, 10, 0.85)',
-        backdropFilter: 'blur(8px)',
+        background: modalTheme === 'light' ? 'rgba(15, 23, 42, 0.45)' : 'rgba(4, 2, 10, 0.85)',
+        backdropFilter: 'blur(6px)',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
@@ -273,12 +284,12 @@ export default function CmsCourseWizardModal({
           maxWidth: 820,
           maxHeight: '90vh',
           overflowY: 'auto',
-          background: '#0c051a',
-          border: '1px solid #7c3aed',
-          borderRadius: '22px',
-          boxShadow: '0 24px 70px rgba(124, 58, 237, 0.35)',
+          background: 'var(--ac-surface)',
+          border: '1px solid var(--ac-border-strong)',
+          borderRadius: '18px',
+          boxShadow: modalTheme === 'light' ? '0 24px 60px rgba(15, 23, 42, 0.16)' : '0 24px 70px rgba(0, 0, 0, 0.55)',
           padding: '1.85rem 2rem',
-          color: '#ffffff',
+          color: 'var(--ac-heading)',
         }}
       >
         {/* Cabecera */}
@@ -299,19 +310,19 @@ export default function CmsCourseWizardModal({
                 gap: '0.4rem',
                 padding: '0.22rem 0.7rem',
                 borderRadius: '999px',
-                background: 'rgba(160, 0, 255, 0.2)',
-                border: '1px solid #a066ff',
-                color: '#d8b4fe',
+                background: 'var(--ac-accent-soft)',
+                border: '1px solid var(--ac-border-strong)',
+                color: 'var(--ac-accent)',
                 fontSize: '0.72rem',
-                fontWeight: 800,
-                letterSpacing: '0.08em',
+                fontWeight: 700,
+                letterSpacing: '0.06em',
                 marginBottom: '0.45rem',
               }}
             >
-              <Sparkles size={13} /> ASISTENTE AMIGABLE DE CREACIÓN • GEMINI IA
+              <Sparkles size={13} /> ASISTENTE DE CREACIÓN DE CURSOS • GEMINI IA
             </div>
-            <h2 style={{ fontFamily: "'Outfit', sans-serif", fontSize: '1.65rem', margin: 0 }}>
-              {step === 1 ? 'Paso 1: Cuéntanos qué curso quieres crear' : 'Paso 2: Revisa y ajusta tu temario'}
+            <h2 style={{ fontFamily: "'Plus Jakarta Sans', 'Outfit', sans-serif", fontSize: '1.5rem', margin: 0, color: 'var(--ac-heading)' }}>
+              {step === 1 ? 'Paso 1: Define la estructura de tu curso' : 'Paso 2: Revisa y ajusta el temario'}
             </h2>
           </div>
 
@@ -319,11 +330,11 @@ export default function CmsCourseWizardModal({
             type="button"
             onClick={onClose}
             style={{
-              background: 'rgba(255,255,255,0.06)',
-              border: '1px solid rgba(255,255,255,0.14)',
+              background: 'var(--ac-surface-2)',
+              border: '1px solid var(--ac-border)',
               borderRadius: '10px',
               padding: '0.45rem',
-              color: '#cbd5e1',
+              color: 'var(--ac-muted)',
               cursor: 'pointer',
             }}
           >
@@ -351,7 +362,7 @@ export default function CmsCourseWizardModal({
           <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
             {/* Tema principal */}
             <div>
-              <label style={{ display: 'block', fontSize: '0.84rem', fontWeight: 700, color: '#e9d5ff', marginBottom: '0.45rem' }}>
+              <label style={{ display: 'block', fontSize: '0.84rem', fontWeight: 700, color: 'var(--ac-heading)', marginBottom: '0.45rem' }}>
                 ¿De qué trata tu curso? (Tema o Título)
               </label>
               <input
@@ -364,12 +375,12 @@ export default function CmsCourseWizardModal({
                 placeholder="Ej. React y Next.js desde cero con proyectos reales, Python para Backend, Docker práctico..."
                 style={{
                   width: '100%',
-                  background: '#060210',
-                  border: '1px solid #5b21b6',
-                  borderRadius: '12px',
-                  padding: '0.85rem 1rem',
-                  color: '#ffffff',
-                  fontSize: '0.96rem',
+                  background: 'var(--ac-surface-2)',
+                  border: '1px solid var(--ac-border-strong)',
+                  borderRadius: '10px',
+                  padding: '0.82rem 1rem',
+                  color: 'var(--ac-heading)',
+                  fontSize: '0.94rem',
                   outline: 'none',
                 }}
               />
@@ -377,7 +388,7 @@ export default function CmsCourseWizardModal({
 
             {/* Categoría con chips */}
             <div>
-              <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 700, color: '#cbd5e1', marginBottom: '0.45rem' }}>
+              <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 700, color: 'var(--ac-prose)', marginBottom: '0.45rem' }}>
                 Categoría
               </label>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.45rem' }}>
@@ -391,11 +402,11 @@ export default function CmsCourseWizardModal({
                       style={{
                         padding: '0.42rem 0.85rem',
                         borderRadius: '999px',
-                        border: active ? '1px solid #a066ff' : '1px solid rgba(168,85,247,0.3)',
-                        background: active ? '#a000ff' : '#080312',
-                        color: active ? '#ffffff' : '#cbd5e1',
+                        border: active ? '1px solid var(--ac-accent)' : '1px solid var(--ac-border)',
+                        background: active ? 'var(--ac-accent)' : 'var(--ac-surface-2)',
+                        color: active ? '#ffffff' : 'var(--ac-prose)',
                         fontSize: '0.78rem',
-                        fontWeight: 700,
+                        fontWeight: 600,
                         cursor: 'pointer',
                       }}
                     >
@@ -409,7 +420,7 @@ export default function CmsCourseWizardModal({
             {/* Nivel + Número de módulos */}
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '1rem' }}>
               <div>
-                <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 700, color: '#cbd5e1', marginBottom: '0.45rem' }}>
+                <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 700, color: 'var(--ac-prose)', marginBottom: '0.45rem' }}>
                   Nivel del estudiante
                 </label>
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '0.4rem' }}>
@@ -421,9 +432,9 @@ export default function CmsCourseWizardModal({
                       style={{
                         padding: '0.58rem 0.4rem',
                         borderRadius: '10px',
-                        border: nivel === lvl ? '1.5px solid #a066ff' : '1px solid rgba(255,255,255,0.12)',
-                        background: nivel === lvl ? 'rgba(160, 0, 255, 0.24)' : '#080312',
-                        color: nivel === lvl ? '#ffffff' : '#94a3b8',
+                        border: nivel === lvl ? '1.5px solid var(--ac-accent)' : '1px solid var(--ac-border)',
+                        background: nivel === lvl ? 'var(--ac-accent-soft)' : 'var(--ac-surface-2)',
+                        color: nivel === lvl ? 'var(--ac-accent)' : 'var(--ac-muted)',
                         fontWeight: 700,
                         fontSize: '0.78rem',
                         textTransform: 'capitalize',
@@ -437,8 +448,8 @@ export default function CmsCourseWizardModal({
               </div>
 
               <div>
-                <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 700, color: '#cbd5e1', marginBottom: '0.45rem' }}>
-                  Cantidad de módulos: <strong style={{ color: '#c084fc' }}>{modulosCount} módulos</strong>
+                <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 700, color: 'var(--ac-prose)', marginBottom: '0.45rem' }}>
+                  Cantidad de módulos: <strong style={{ color: 'var(--ac-accent)' }}>{modulosCount} módulos</strong>
                 </label>
                 <input
                   type="range"
@@ -446,14 +457,14 @@ export default function CmsCourseWizardModal({
                   max={6}
                   value={modulosCount}
                   onChange={(e) => setModulosCount(Number(e.target.value))}
-                  style={{ width: '100%', accentColor: '#a000ff', marginTop: '0.45rem' }}
+                  style={{ width: '100%', accentColor: '#4f46e5', marginTop: '0.45rem' }}
                 />
               </div>
             </div>
 
             {/* Formato del curso (tarjetas amigables) */}
             <div>
-              <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 700, color: '#cbd5e1', marginBottom: '0.5rem' }}>
+              <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 700, color: 'var(--ac-prose)', marginBottom: '0.5rem' }}>
                 ¿Qué incluirá tu curso?
               </label>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(165px, 1fr))', gap: '0.6rem' }}>
@@ -461,28 +472,28 @@ export default function CmsCourseWizardModal({
                   {
                     active: incluirVideos,
                     toggle: () => setIncluirVideos((v) => !v),
-                    icon: <Video size={17} color="#c084fc" />,
+                    icon: <Video size={17} color="#4f46e5" />,
                     title: 'Clases con Video',
                     sub: 'Espacio listo para tus videos',
                   },
                   {
                     active: incluirLabs,
                     toggle: () => setIncluirLabs((v) => !v),
-                    icon: <FlaskConical size={17} color="#22d3ee" />,
+                    icon: <FlaskConical size={17} color="#0284c7" />,
                     title: 'Laboratorios',
                     sub: 'Práctica guiada con código',
                   },
                   {
                     active: incluirExamen,
                     toggle: () => setIncluirExamen((v) => !v),
-                    icon: <FileQuestion size={17} color="#a066ff" />,
+                    icon: <FileQuestion size={17} color="#4f46e5" />,
                     title: 'Examen Final',
                     sub: 'Calificación automática',
                   },
                   {
                     active: otorgaCertificado,
                     toggle: () => setOtorgaCertificado((v) => !v),
-                    icon: <Award size={17} color="#10b981" />,
+                    icon: <Award size={17} color="#059669" />,
                     title: 'Certificado QR',
                     sub: 'Diploma oficial descargable',
                   },
@@ -495,8 +506,8 @@ export default function CmsCourseWizardModal({
                       textAlign: 'left',
                       padding: '0.78rem 0.9rem',
                       borderRadius: '12px',
-                      border: opt.active ? '1.5px solid #a066ff' : '1px solid rgba(255,255,255,0.1)',
-                      background: opt.active ? 'rgba(160, 0, 255, 0.16)' : '#080312',
+                      border: opt.active ? '1.5px solid var(--ac-accent)' : '1px solid var(--ac-border)',
+                      background: opt.active ? 'var(--ac-accent-soft)' : 'var(--ac-surface-2)',
                       cursor: 'pointer',
                       display: 'flex',
                       flexDirection: 'column',
@@ -505,10 +516,10 @@ export default function CmsCourseWizardModal({
                   >
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%' }}>
                       {opt.icon}
-                      {opt.active && <CheckCircle2 size={15} color="#10b981" />}
+                      {opt.active && <CheckCircle2 size={15} color="#059669" />}
                     </div>
-                    <div style={{ fontWeight: 700, fontSize: '0.84rem', color: '#ffffff' }}>{opt.title}</div>
-                    <div style={{ fontSize: '0.72rem', color: '#94a3b8' }}>{opt.sub}</div>
+                    <div style={{ fontWeight: 700, fontSize: '0.84rem', color: 'var(--ac-heading)' }}>{opt.title}</div>
+                    <div style={{ fontSize: '0.72rem', color: 'var(--ac-muted)' }}>{opt.sub}</div>
                   </button>
                 ))}
               </div>
@@ -516,7 +527,7 @@ export default function CmsCourseWizardModal({
 
             {/* Notas opcionales */}
             <div>
-              <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 700, color: '#cbd5e1', marginBottom: '0.4rem' }}>
+              <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 700, color: 'var(--ac-prose)', marginBottom: '0.4rem' }}>
                 Detalles o enfoque especial para Gemini IA (Opcional)
               </label>
               <textarea
@@ -526,11 +537,11 @@ export default function CmsCourseWizardModal({
                 placeholder="Ej. Enfocado en estudiantes universitarios, usando ejemplos de una app real de e-commerce y videos cortos de 8 min..."
                 style={{
                   width: '100%',
-                  background: '#060210',
-                  border: '1px solid rgba(168,85,247,0.35)',
-                  borderRadius: '12px',
+                  background: 'var(--ac-surface-2)',
+                  border: '1px solid var(--ac-border-strong)',
+                  borderRadius: '10px',
                   padding: '0.75rem 0.95rem',
-                  color: '#ffffff',
+                  color: 'var(--ac-heading)',
                   fontSize: '0.86rem',
                   outline: 'none',
                 }}
@@ -546,7 +557,7 @@ export default function CmsCourseWizardModal({
                 alignItems: 'center',
                 gap: '0.75rem',
                 paddingTop: '0.75rem',
-                borderTop: '1px solid rgba(255,255,255,0.08)',
+                borderTop: '1px solid var(--ac-border)',
               }}
             >
               <button
@@ -556,13 +567,13 @@ export default function CmsCourseWizardModal({
                   display: 'inline-flex',
                   alignItems: 'center',
                   gap: '0.45rem',
-                  padding: '0.78rem 1.25rem',
-                  borderRadius: '12px',
-                  border: '1px solid rgba(168, 85, 247, 0.45)',
-                  background: 'rgba(255,255,255,0.04)',
-                  color: '#e2e8f0',
-                  fontWeight: 700,
-                  fontSize: '0.86rem',
+                  padding: '0.75rem 1.2rem',
+                  borderRadius: '10px',
+                  border: '1px solid var(--ac-border-strong)',
+                  background: 'var(--ac-surface)',
+                  color: 'var(--ac-heading)',
+                  fontWeight: 600,
+                  fontSize: '0.85rem',
                   cursor: 'pointer',
                 }}
               >
@@ -577,15 +588,14 @@ export default function CmsCourseWizardModal({
                   display: 'inline-flex',
                   alignItems: 'center',
                   gap: '0.55rem',
-                  padding: '0.85rem 1.6rem',
-                  borderRadius: '12px',
+                  padding: '0.8rem 1.5rem',
+                  borderRadius: '10px',
                   border: 'none',
-                  background: 'linear-gradient(90deg, #7c3aed, #a000ff, #06b6d4)',
+                  background: modalTheme === 'light' ? '#0f172a' : '#4f46e5',
                   color: '#ffffff',
-                  fontWeight: 800,
-                  fontSize: '0.94rem',
+                  fontWeight: 700,
+                  fontSize: '0.9rem',
                   cursor: generating ? 'wait' : 'pointer',
-                  boxShadow: '0 8px 28px rgba(160, 0, 255, 0.42)',
                 }}
               >
                 {generating ? <Loader2 size={17} /> : <Wand2 size={17} />}
@@ -598,7 +608,7 @@ export default function CmsCourseWizardModal({
           <div style={{ display: 'flex', flexDirection: 'column', gap: '1.15rem' }}>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: '0.75rem' }}>
               <div>
-                <label style={{ display: 'block', fontSize: '0.76rem', color: '#a066ff', fontWeight: 700, marginBottom: '0.3rem' }}>
+                <label style={{ display: 'block', fontSize: '0.76rem', color: 'var(--ac-accent)', fontWeight: 700, marginBottom: '0.3rem' }}>
                   TÍTULO DEL CURSO
                 </label>
                 <input
@@ -613,18 +623,18 @@ export default function CmsCourseWizardModal({
                   }
                   style={{
                     width: '100%',
-                    background: '#060210',
-                    border: '1px solid #5b21b6',
+                    background: 'var(--ac-surface-2)',
+                    border: '1px solid var(--ac-border-strong)',
                     borderRadius: '10px',
                     padding: '0.7rem 0.9rem',
-                    color: '#ffffff',
-                    fontSize: '1.05rem',
-                    fontWeight: 800,
+                    color: 'var(--ac-heading)',
+                    fontSize: '1.02rem',
+                    fontWeight: 700,
                   }}
                 />
               </div>
               <div>
-                <label style={{ display: 'block', fontSize: '0.76rem', color: '#a066ff', fontWeight: 700, marginBottom: '0.3rem' }}>
+                <label style={{ display: 'block', fontSize: '0.76rem', color: 'var(--ac-accent)', fontWeight: 700, marginBottom: '0.3rem' }}>
                   DESCRIPCIÓN BREVE
                 </label>
                 <textarea
@@ -633,11 +643,11 @@ export default function CmsCourseWizardModal({
                   onChange={(e) => setDraftCourse({ ...draftCourse, descripcion: e.target.value })}
                   style={{
                     width: '100%',
-                    background: '#060210',
-                    border: '1px solid rgba(168,85,247,0.35)',
+                    background: 'var(--ac-surface-2)',
+                    border: '1px solid var(--ac-border-strong)',
                     borderRadius: '10px',
                     padding: '0.65rem 0.9rem',
-                    color: '#e2e8f0',
+                    color: 'var(--ac-prose)',
                     fontSize: '0.86rem',
                   }}
                 />
@@ -647,7 +657,7 @@ export default function CmsCourseWizardModal({
             {/* Módulos editables de forma simple */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <span style={{ fontSize: '0.82rem', fontWeight: 800, color: '#c084fc' }}>
+                <span style={{ fontSize: '0.82rem', fontWeight: 800, color: 'var(--ac-heading)' }}>
                   TEMARIO GENERADO ({draftCourse.modulos.length} MÓDULOS)
                 </span>
                 <button
@@ -669,9 +679,9 @@ export default function CmsCourseWizardModal({
                   style={{
                     padding: '0.35rem 0.75rem',
                     borderRadius: '8px',
-                    border: '1px solid #a066ff',
-                    background: 'rgba(160, 0, 255, 0.16)',
-                    color: '#e9d5ff',
+                    border: '1px solid var(--ac-border-strong)',
+                    background: 'var(--ac-accent-soft)',
+                    color: 'var(--ac-accent)',
                     fontSize: '0.76rem',
                     fontWeight: 700,
                     cursor: 'pointer',
@@ -685,9 +695,9 @@ export default function CmsCourseWizardModal({
                 <div
                   key={mod.id}
                   style={{
-                    background: '#080314',
-                    border: '1px solid rgba(168, 85, 247, 0.35)',
-                    borderRadius: '14px',
+                    background: 'var(--ac-surface-2)',
+                    border: '1px solid var(--ac-border)',
+                    borderRadius: '12px',
                     padding: '0.95rem 1.1rem',
                   }}
                 >
@@ -705,11 +715,11 @@ export default function CmsCourseWizardModal({
                       }
                       style={{
                         flex: 1,
-                        background: 'rgba(255,255,255,0.04)',
-                        border: '1px solid rgba(255,255,255,0.12)',
+                        background: 'var(--ac-surface)',
+                        border: '1px solid var(--ac-border)',
                         borderRadius: '8px',
                         padding: '0.45rem 0.7rem',
-                        color: '#ffffff',
+                        color: 'var(--ac-heading)',
                         fontWeight: 700,
                         fontSize: '0.88rem',
                       }}
@@ -780,11 +790,11 @@ export default function CmsCourseWizardModal({
                           }
                           style={{
                             flex: 1,
-                            background: 'transparent',
-                            border: '1px solid rgba(255,255,255,0.08)',
+                            background: 'var(--ac-surface)',
+                            border: '1px solid var(--ac-border)',
                             borderRadius: '7px',
                             padding: '0.35rem 0.6rem',
-                            color: '#e2e8f0',
+                            color: 'var(--ac-heading)',
                             fontSize: '0.82rem',
                           }}
                         />
@@ -886,7 +896,7 @@ export default function CmsCourseWizardModal({
                 alignItems: 'center',
                 gap: '0.75rem',
                 paddingTop: '0.8rem',
-                borderTop: '1px solid rgba(255,255,255,0.08)',
+                borderTop: '1px solid var(--ac-border)',
               }}
             >
               <button
@@ -898,10 +908,10 @@ export default function CmsCourseWizardModal({
                   gap: '0.4rem',
                   padding: '0.72rem 1.15rem',
                   borderRadius: '10px',
-                  border: '1px solid rgba(255,255,255,0.16)',
-                  background: 'transparent',
-                  color: '#cbd5e1',
-                  fontWeight: 700,
+                  border: '1px solid var(--ac-border-strong)',
+                  background: 'var(--ac-surface)',
+                  color: 'var(--ac-heading)',
+                  fontWeight: 600,
                   cursor: 'pointer',
                 }}
               >
@@ -915,15 +925,14 @@ export default function CmsCourseWizardModal({
                   display: 'inline-flex',
                   alignItems: 'center',
                   gap: '0.5rem',
-                  padding: '0.82rem 1.65rem',
-                  borderRadius: '12px',
+                  padding: '0.8rem 1.6rem',
+                  borderRadius: '10px',
                   border: 'none',
-                  background: '#a000ff',
+                  background: modalTheme === 'light' ? '#0f172a' : '#4f46e5',
                   color: '#ffffff',
-                  fontWeight: 800,
-                  fontSize: '0.94rem',
+                  fontWeight: 700,
+                  fontSize: '0.92rem',
                   cursor: 'pointer',
-                  boxShadow: '0 8px 25px rgba(160, 0, 255, 0.45)',
                 }}
               >
                 Abrir Curso en Studio <ArrowRight size={16} />

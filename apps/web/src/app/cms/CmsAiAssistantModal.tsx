@@ -73,6 +73,16 @@ export default function CmsAiAssistantModal({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [videoScript, setVideoScript] = useState<VideoScriptResult | null>(null);
   const [copiedScript, setCopiedScript] = useState(false);
+  const [modalTheme, setModalTheme] = useState<'light' | 'dark'>('light');
+
+  React.useEffect(() => {
+    try {
+      const saved = localStorage.getItem('cp_academy_theme');
+      if (saved === 'dark' || saved === 'light') setModalTheme(saved);
+    } catch {
+      // ignore
+    }
+  }, []);
 
   const handleGenerate = async () => {
     setLoading(true);
@@ -236,12 +246,13 @@ export default function CmsAiAssistantModal({
 
   return (
     <div
+      data-academy-theme={modalTheme}
       style={{
         position: 'fixed',
         inset: 0,
         zIndex: 9999,
-        background: 'rgba(4, 2, 10, 0.84)',
-        backdropFilter: 'blur(8px)',
+        background: modalTheme === 'light' ? 'rgba(15, 23, 42, 0.45)' : 'rgba(4, 2, 10, 0.84)',
+        backdropFilter: 'blur(6px)',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
@@ -254,12 +265,12 @@ export default function CmsAiAssistantModal({
           maxWidth: 760,
           maxHeight: '90vh',
           overflowY: 'auto',
-          background: '#0c051a',
-          border: '1px solid #7c3aed',
-          borderRadius: '20px',
-          boxShadow: '0 24px 64px rgba(124, 58, 237, 0.35)',
+          background: 'var(--ac-surface)',
+          border: '1px solid var(--ac-border-strong)',
+          borderRadius: '18px',
+          boxShadow: modalTheme === 'light' ? '0 24px 60px rgba(15, 23, 42, 0.16)' : '0 24px 64px rgba(0, 0, 0, 0.5)',
           padding: '1.65rem 1.85rem',
-          color: '#ffffff',
+          color: 'var(--ac-heading)',
         }}
       >
         {/* Cabecera */}
@@ -269,8 +280,8 @@ export default function CmsAiAssistantModal({
               style={{
                 width: 38,
                 height: 38,
-                borderRadius: '11px',
-                background: 'linear-gradient(135deg, #7c3aed, #06b6d4)',
+                borderRadius: '10px',
+                background: 'var(--ac-accent)',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
@@ -279,10 +290,10 @@ export default function CmsAiAssistantModal({
               <Sparkles size={19} color="#ffffff" />
             </div>
             <div>
-              <h3 style={{ margin: 0, fontFamily: "'Outfit', sans-serif", fontSize: '1.35rem' }}>
-                Copiloto Gemini IA para Cursos
+              <h3 style={{ margin: 0, fontFamily: "'Plus Jakarta Sans', 'Outfit', sans-serif", fontSize: '1.25rem', color: 'var(--ac-heading)' }}>
+                Asistente Gemini IA para Cursos
               </h3>
-              <div style={{ fontSize: '0.76rem', color: '#94a3b8' }}>
+              <div style={{ fontSize: '0.76rem', color: 'var(--ac-muted)' }}>
                 Curso: {courseTitle} • Unidad: {unitTitle}
               </div>
             </div>
@@ -291,11 +302,11 @@ export default function CmsAiAssistantModal({
             type="button"
             onClick={onClose}
             style={{
-              background: 'rgba(255,255,255,0.06)',
-              border: '1px solid rgba(255,255,255,0.14)',
+              background: 'var(--ac-surface-2)',
+              border: '1px solid var(--ac-border)',
               borderRadius: '9px',
               padding: '0.4rem',
-              color: '#cbd5e1',
+              color: 'var(--ac-muted)',
               cursor: 'pointer',
             }}
           >
@@ -327,9 +338,9 @@ export default function CmsAiAssistantModal({
                   gap: '0.4rem',
                   padding: '0.5rem 0.9rem',
                   borderRadius: '10px',
-                  border: active ? '1px solid #a066ff' : '1px solid rgba(255,255,255,0.12)',
-                  background: active ? 'rgba(160, 0, 255, 0.24)' : '#070312',
-                  color: active ? '#ffffff' : '#94a3b8',
+                  border: active ? '1px solid var(--ac-accent)' : '1px solid var(--ac-border)',
+                  background: active ? 'var(--ac-accent-soft)' : 'var(--ac-surface-2)',
+                  color: active ? 'var(--ac-accent)' : 'var(--ac-muted)',
                   fontWeight: 700,
                   fontSize: '0.8rem',
                   cursor: 'pointer',
@@ -360,7 +371,7 @@ export default function CmsAiAssistantModal({
         {/* Formulario dinámico */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: '0.95rem' }}>
           <div>
-            <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 700, color: '#e9d5ff', marginBottom: '0.35rem' }}>
+            <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 700, color: 'var(--ac-heading)', marginBottom: '0.35rem' }}>
               {tab === 'lesson'
                 ? 'Tema o título de la lección a redactar'
                 : tab === 'video_script'
@@ -376,11 +387,11 @@ export default function CmsAiAssistantModal({
               placeholder="Describe brevemente el tema..."
               style={{
                 width: '100%',
-                background: '#060210',
-                border: '1px solid #5b21b6',
+                background: 'var(--ac-surface-2)',
+                border: '1px solid var(--ac-border-strong)',
                 borderRadius: '10px',
                 padding: '0.75rem 0.95rem',
-                color: '#ffffff',
+                color: 'var(--ac-heading)',
                 fontSize: '0.9rem',
                 outline: 'none',
               }}
@@ -388,10 +399,10 @@ export default function CmsAiAssistantModal({
           </div>
 
           {tab === 'lesson' && (
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '1rem', fontSize: '0.82rem', color: '#cbd5e1' }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '1rem', fontSize: '0.82rem', color: 'var(--ac-prose)' }}>
               <label style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem', cursor: 'pointer' }}>
                 <input type="checkbox" checked={incluirVideo} onChange={(e) => setIncluirVideo(e.target.checked)} />
-                Incluir espacio de Video 🎥
+                Incluir espacio de Video
               </label>
               <label style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem', cursor: 'pointer' }}>
                 <input type="checkbox" checked={incluirQuiz} onChange={(e) => setIncluirQuiz(e.target.checked)} />
@@ -401,11 +412,11 @@ export default function CmsAiAssistantModal({
                 value={insertMode}
                 onChange={(e) => setInsertMode(e.target.value as any)}
                 style={{
-                  background: '#060210',
-                  border: '1px solid #4a21a5',
+                  background: 'var(--ac-surface-2)',
+                  border: '1px solid var(--ac-border-strong)',
                   borderRadius: '8px',
                   padding: '0.3rem 0.65rem',
-                  color: '#ffffff',
+                  color: 'var(--ac-heading)',
                   fontSize: '0.78rem',
                 }}
               >
@@ -417,8 +428,8 @@ export default function CmsAiAssistantModal({
 
           {tab === 'video_script' && (
             <div>
-              <label style={{ display: 'block', fontSize: '0.8rem', color: '#cbd5e1', marginBottom: '0.3rem' }}>
-                Duración aproximada del video: <strong style={{ color: '#c084fc' }}>{videoDuration} minutos</strong>
+              <label style={{ display: 'block', fontSize: '0.8rem', color: 'var(--ac-prose)', marginBottom: '0.3rem' }}>
+                Duración aproximada del video: <strong style={{ color: 'var(--ac-accent)' }}>{videoDuration} minutos</strong>
               </label>
               <input
                 type="range"
@@ -426,15 +437,15 @@ export default function CmsAiAssistantModal({
                 max={25}
                 value={videoDuration}
                 onChange={(e) => setVideoDuration(Number(e.target.value))}
-                style={{ width: '100%', accentColor: '#a000ff' }}
+                style={{ width: '100%', accentColor: '#4f46e5' }}
               />
             </div>
           )}
 
           {tab === 'exam' && (
             <div>
-              <label style={{ display: 'block', fontSize: '0.8rem', color: '#cbd5e1', marginBottom: '0.3rem' }}>
-                Número de preguntas: <strong style={{ color: '#c084fc' }}>{examQuestionsCount}</strong>
+              <label style={{ display: 'block', fontSize: '0.8rem', color: 'var(--ac-prose)', marginBottom: '0.3rem' }}>
+                Número de preguntas: <strong style={{ color: 'var(--ac-accent)' }}>{examQuestionsCount}</strong>
               </label>
               <input
                 type="range"
@@ -442,14 +453,14 @@ export default function CmsAiAssistantModal({
                 max={12}
                 value={examQuestionsCount}
                 onChange={(e) => setExamQuestionsCount(Number(e.target.value))}
-                style={{ width: '100%', accentColor: '#a000ff' }}
+                style={{ width: '100%', accentColor: '#4f46e5' }}
               />
             </div>
           )}
 
           {tab === 'lab' && (
             <div>
-              <label style={{ display: 'block', fontSize: '0.8rem', color: '#cbd5e1', marginBottom: '0.35rem' }}>
+              <label style={{ display: 'block', fontSize: '0.8rem', color: 'var(--ac-prose)', marginBottom: '0.35rem' }}>
                 Lenguaje / Entorno del Laboratorio
               </label>
               <select
@@ -457,11 +468,11 @@ export default function CmsAiAssistantModal({
                 onChange={(e) => setLabEnv(e.target.value)}
                 style={{
                   width: '100%',
-                  background: '#060210',
-                  border: '1px solid #4a21a5',
+                  background: 'var(--ac-surface-2)',
+                  border: '1px solid var(--ac-border-strong)',
                   borderRadius: '10px',
                   padding: '0.65rem 0.9rem',
-                  color: '#ffffff',
+                  color: 'var(--ac-heading)',
                 }}
               >
                 <option value="TypeScript">TypeScript / JavaScript</option>
@@ -474,21 +485,21 @@ export default function CmsAiAssistantModal({
           )}
 
           <div>
-            <label style={{ display: 'block', fontSize: '0.78rem', color: '#94a3b8', marginBottom: '0.3rem' }}>
+            <label style={{ display: 'block', fontSize: '0.78rem', color: 'var(--ac-muted)', marginBottom: '0.3rem' }}>
               Instrucciones extra o borrador (opcional)
             </label>
             <textarea
               rows={2}
               value={extraNotes}
               onChange={(e) => setExtraNotes(e.target.value)}
-              placeholder="Ej. Usa tono cercano, incluye un ejemplo con Express y explica errores comunes..."
+              placeholder="Ej. Usa tono formal académico, incluye un ejemplo con Express y explica errores comunes..."
               style={{
                 width: '100%',
-                background: '#060210',
-                border: '1px solid rgba(168,85,247,0.3)',
+                background: 'var(--ac-surface-2)',
+                border: '1px solid var(--ac-border-strong)',
                 borderRadius: '10px',
                 padding: '0.7rem 0.9rem',
-                color: '#ffffff',
+                color: 'var(--ac-heading)',
                 fontSize: '0.84rem',
                 outline: 'none',
               }}
@@ -504,13 +515,13 @@ export default function CmsAiAssistantModal({
                 display: 'inline-flex',
                 alignItems: 'center',
                 gap: '0.5rem',
-                padding: '0.78rem 1.45rem',
-                borderRadius: '11px',
+                padding: '0.75rem 1.4rem',
+                borderRadius: '10px',
                 border: 'none',
-                background: 'linear-gradient(90deg, #7c3aed, #a000ff, #06b6d4)',
+                background: modalTheme === 'light' ? '#0f172a' : '#4f46e5',
                 color: '#ffffff',
-                fontWeight: 800,
-                fontSize: '0.9rem',
+                fontWeight: 700,
+                fontSize: '0.88rem',
                 cursor: loading ? 'wait' : 'pointer',
               }}
             >

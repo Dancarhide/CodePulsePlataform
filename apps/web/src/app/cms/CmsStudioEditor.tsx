@@ -61,6 +61,8 @@ import {
   FileQuestion,
   FlaskConical,
   Puzzle,
+  Sun,
+  Moon,
 } from 'lucide-react';
 import {
   BlockBoxStyle,
@@ -86,12 +88,15 @@ import {
   StudentExamRunner,
   StudentLabWorkspace,
 } from './CmsExamAndLabBuilders';
+import '../cursos/academy.css';
 import './cms.css';
 
 interface CmsStudioEditorProps {
   initialCourse: CmsCourse;
   onBack: () => void;
   onSaved: (savedId?: string) => void;
+  cmsTheme?: 'light' | 'dark';
+  onToggleTheme?: () => void;
 }
 
 type DockTab = 'elements' | 'syllabus' | 'page' | 'templates' | 'settings';
@@ -215,7 +220,34 @@ export default function CmsStudioEditor({
   initialCourse,
   onBack,
   onSaved,
+  cmsTheme: externalTheme,
+  onToggleTheme,
 }: CmsStudioEditorProps) {
+  const [internalTheme, setInternalTheme] = useState<'light' | 'dark'>('light');
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem('cp_academy_theme');
+      if (saved === 'dark' || saved === 'light') setInternalTheme(saved);
+    } catch {
+      // ignore
+    }
+  }, []);
+  const activeTheme = externalTheme || internalTheme;
+  const handleToggleStudioTheme = () => {
+    if (onToggleTheme) {
+      onToggleTheme();
+      return;
+    }
+    setInternalTheme((prev) => {
+      const next = prev === 'light' ? 'dark' : 'light';
+      try {
+        localStorage.setItem('cp_academy_theme', next);
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  };
   const [course, setCourse] = useState<CmsCourse>(() => {
     if (initialCourse.modulos && initialCourse.modulos.length > 0) {
       return initialCourse;
@@ -851,7 +883,11 @@ export default function CmsStudioEditor({
   );
 
   return (
-    <div className="cms-studio-wrapper">
+    <div
+      className="cms-studio-wrapper"
+      data-cms-theme={activeTheme}
+      data-academy-theme={activeTheme}
+    >
       {/* BARRA SUPERIOR PRO STUDIO */}
       <div className="cms-topbar">
         <div className="cms-topbar-left">
@@ -1012,6 +1048,15 @@ export default function CmsStudioEditor({
 
           <button
             type="button"
+            onClick={handleToggleStudioTheme}
+            className="cms-pill-toggle"
+            title={activeTheme === 'light' ? 'Cambiar a modo oscuro' : 'Cambiar a modo claro'}
+          >
+            {activeTheme === 'light' ? <Moon size={14} /> : <Sun size={14} />}
+          </button>
+
+          <button
+            type="button"
             onClick={() => {
               const mode: AiAssistantMode =
                 activeLesson?.formato_unidad === 'examen'
@@ -1022,14 +1067,22 @@ export default function CmsStudioEditor({
               setAiModalMode(mode);
             }}
             className="cms-pill-toggle"
-            style={{
-              background: 'linear-gradient(90deg, rgba(124,58,237,0.35), rgba(6,182,212,0.28))',
-              borderColor: '#a066ff',
-              color: '#ffffff',
-            }}
+            style={
+              activeTheme === 'light'
+                ? {
+                    background: '#eef2ff',
+                    borderColor: '#c7d2fe',
+                    color: '#3730a3',
+                  }
+                : {
+                    background: 'linear-gradient(90deg, rgba(124,58,237,0.35), rgba(6,182,212,0.28))',
+                    borderColor: '#a066ff',
+                    color: '#ffffff',
+                  }
+            }
             title="Generar lecciones, guiones de video, exámenes o laboratorios con Gemini IA"
           >
-            <Sparkles size={14} color="#67e8f9" />
+            <Sparkles size={14} color={activeTheme === 'light' ? '#4f46e5' : '#67e8f9'} />
             Gemini IA
           </button>
 
@@ -2255,8 +2308,18 @@ export default function CmsStudioEditor({
                   : ''
               }`}
               style={{
-                backgroundColor: pageConfig.sheetBg || '#0b0617',
-                borderColor: pageConfig.accentBorder || 'rgba(168, 85, 247, 0.22)',
+                backgroundColor:
+                  activeTheme === 'light' &&
+                  (!pageConfig.sheetBg ||
+                    ['#0b0617', '#06030d', '#090512', '#0b0e14', '#0f172a'].includes(
+                      pageConfig.sheetBg.toLowerCase()
+                    ))
+                    ? '#ffffff'
+                    : pageConfig.sheetBg || '#0b0617',
+                borderColor:
+                  activeTheme === 'light'
+                    ? '#e2e8f0'
+                    : pageConfig.accentBorder || 'rgba(168, 85, 247, 0.22)',
               }}
               onClick={(e) => e.stopPropagation()}
             >
@@ -2279,7 +2342,7 @@ export default function CmsStudioEditor({
                       style={{
                         fontFamily: 'monospace',
                         fontSize: '0.72rem',
-                        color: '#a066ff',
+                        color: 'var(--ac-accent)',
                         letterSpacing: '0.12em',
                         display: 'block',
                         marginBottom: '0.25rem',
@@ -2296,7 +2359,7 @@ export default function CmsStudioEditor({
                       style={{
                         background: 'transparent',
                         border: 'none',
-                        color: '#ffffff',
+                        color: 'var(--ac-heading)',
                         fontFamily: "'Outfit', sans-serif",
                         fontSize: '1.35rem',
                         fontWeight: 700,
@@ -2380,32 +2443,32 @@ export default function CmsStudioEditor({
                     gap: '0.55rem',
                     padding: '0.7rem 0.9rem',
                     marginBottom: '1.25rem',
-                    borderRadius: '12px',
-                    background: 'rgba(160, 102, 255, 0.08)',
-                    border: '1px solid rgba(160, 102, 255, 0.28)',
+                    borderRadius: '10px',
+                    background: 'var(--ac-surface-2)',
+                    border: '1px solid var(--ac-border)',
                   }}
                 >
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem', alignItems: 'center' }}>
-                    <span style={{ fontSize: '0.72rem', fontWeight: 800, color: '#c084fc', marginRight: '0.2rem' }}>
+                    <span style={{ fontSize: '0.7rem', fontWeight: 700, color: 'var(--ac-muted)', letterSpacing: '0.06em', marginRight: '0.2rem' }}>
                       AÑADIR RÁPIDO:
                     </span>
                     <button type="button" onClick={() => addBlock('video')} className="cms-pill-toggle" style={{ padding: '0.32rem 0.65rem', fontSize: '0.75rem' }}>
-                      <Video size={13} color="#f472b6" /> Video
+                      <Video size={13} color="#4f46e5" /> Video
                     </button>
                     <button type="button" onClick={() => addBlock('paragraph')} className="cms-pill-toggle" style={{ padding: '0.32rem 0.65rem', fontSize: '0.75rem' }}>
                       + Texto
                     </button>
                     <button type="button" onClick={() => addBlock('code')} className="cms-pill-toggle" style={{ padding: '0.32rem 0.65rem', fontSize: '0.75rem' }}>
-                      <Code2 size={13} color="#22d3ee" /> Código
+                      <Code2 size={13} color="#0284c7" /> Código
                     </button>
                     <button type="button" onClick={() => addBlock('quiz')} className="cms-pill-toggle" style={{ padding: '0.32rem 0.65rem', fontSize: '0.75rem' }}>
-                      <HelpCircle size={13} color="#c084fc" /> Quiz
+                      <HelpCircle size={13} color="#4f46e5" /> Quiz
                     </button>
                     <button type="button" onClick={() => addBlock('timeline')} className="cms-pill-toggle" style={{ padding: '0.32rem 0.65rem', fontSize: '0.75rem' }}>
                       + Línea Tiempo
                     </button>
                     <button type="button" onClick={() => addBlock('code_challenge')} className="cms-pill-toggle" style={{ padding: '0.32rem 0.65rem', fontSize: '0.75rem' }}>
-                      <TerminalIcon size={13} color="#34d399" /> Reto
+                      <TerminalIcon size={13} color="#059669" /> Reto
                     </button>
                   </div>
 
@@ -2413,18 +2476,10 @@ export default function CmsStudioEditor({
                     <button
                       type="button"
                       onClick={() => setAiModalMode('video_script')}
+                      className="cms-pill-toggle"
                       style={{
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: '0.35rem',
-                        padding: '0.38rem 0.78rem',
-                        borderRadius: '8px',
-                        border: '1px solid rgba(34, 211, 238, 0.5)',
-                        background: 'rgba(8, 145, 178, 0.2)',
-                        color: '#67e8f9',
+                        padding: '0.36rem 0.75rem',
                         fontSize: '0.75rem',
-                        fontWeight: 700,
-                        cursor: 'pointer',
                       }}
                     >
                       <Video size={13} /> Guion de Video IA
@@ -2439,10 +2494,10 @@ export default function CmsStudioEditor({
                         padding: '0.38rem 0.85rem',
                         borderRadius: '8px',
                         border: 'none',
-                        background: 'linear-gradient(90deg, #7c3aed, #a000ff)',
+                        background: activeTheme === 'light' ? '#0f172a' : '#4f46e5',
                         color: '#ffffff',
                         fontSize: '0.75rem',
-                        fontWeight: 800,
+                        fontWeight: 700,
                         cursor: 'pointer',
                       }}
                     >

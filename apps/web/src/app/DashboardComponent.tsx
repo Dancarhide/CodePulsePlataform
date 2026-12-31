@@ -12,6 +12,7 @@ interface DashboardProps {
   onLogout?: () => void;
   hideFooter?: boolean;
   allowPublic?: boolean;
+  lightNavbar?: boolean;
   children?: React.ReactNode;
 }
 
@@ -20,6 +21,7 @@ export default function DashboardComponent({
   onLogout,
   hideFooter,
   allowPublic = false,
+  lightNavbar = false,
   children,
 }: DashboardProps) {
   const pathname = usePathname();
@@ -75,16 +77,38 @@ export default function DashboardComponent({
   const navItems = [
     ...(user ? [{ href: '/home', label: 'Home' }] : []),
     { href: '/cursos', label: 'Cursos' },
+    ...(user ? [{ href: '/perfil', label: 'Mi Perfil' }] : []),
     ...(isAdmin ? [{ href: '/cms', label: 'CMS' }] : []),
   ];
 
   return (
-    <div className="amber-shell">
-      {/* Navbar estilo Amber Studio */}
-      <header className="amber-navbar">
+    <div
+      className={`amber-shell ${lightNavbar ? 'amber-shell-light' : ''}`}
+      style={
+        lightNavbar
+          ? { backgroundColor: '#f8fafc', color: '#0f172a' }
+          : undefined
+      }
+    >
+      {/* Navbar */}
+      <header
+        className="amber-navbar"
+        style={
+          lightNavbar
+            ? {
+                background: 'rgba(255, 255, 255, 0.96)',
+                borderBottom: '1px solid #e2e8f0',
+                color: '#0f172a',
+              }
+            : undefined
+        }
+      >
         <Link href="/home" className="amber-brand">
-          <span className="amber-brand-title">
-            CODE<span className="amber-brand-accent">PULSE</span>
+          <span
+            className="amber-brand-title"
+            style={lightNavbar ? { color: '#0f172a' } : undefined}
+          >
+            CODE<span className="amber-brand-accent" style={lightNavbar ? { color: '#4f46e5' } : undefined}>PULSE</span>
           </span>
         </Link>
 
@@ -98,6 +122,11 @@ export default function DashboardComponent({
                   key={item.href}
                   href={item.href}
                   className={`amber-nav-link ${isActive ? 'active' : ''}`}
+                  style={
+                    lightNavbar
+                      ? { color: isActive ? '#4f46e5' : '#475569' }
+                      : undefined
+                  }
                 >
                   {item.label}
                 </Link>
@@ -108,17 +137,55 @@ export default function DashboardComponent({
           <div className="amber-user-zone">
             {user ? (
               <>
-                <div className="amber-user-pill">
+                <Link
+                  href="/perfil"
+                  className="amber-user-pill"
+                  style={{
+                    textDecoration: 'none',
+                    ...(lightNavbar
+                      ? {
+                          background: '#f1f5f9',
+                          borderColor: '#cbd5e1',
+                          color: '#0f172a',
+                        }
+                      : {}),
+                  }}
+                  title="Ir a Mi Perfil y Certificados"
+                >
                   <span>@{user.username}</span>
                   {isAdmin && <span className="amber-admin-badge">ADMIN</span>}
-                </div>
-                <button onClick={handleLogout} className="amber-rect-btn">
+                </Link>
+                <button
+                  onClick={handleLogout}
+                  className="amber-rect-btn"
+                  style={
+                    lightNavbar
+                      ? {
+                          background: '#ffffff',
+                          color: '#0f172a',
+                          borderColor: '#cbd5e1',
+                        }
+                      : undefined
+                  }
+                >
                   <LogOut size={15} />
                   Salir
                 </button>
               </>
             ) : (
-              <Link href="/" className="amber-rect-btn">
+              <Link
+                href="/"
+                className="amber-rect-btn"
+                style={
+                  lightNavbar
+                    ? {
+                        background: '#0f172a',
+                        color: '#ffffff',
+                        borderColor: '#0f172a',
+                      }
+                    : undefined
+                }
+              >
                 <LogIn size={15} />
                 Iniciar Sesión
               </Link>

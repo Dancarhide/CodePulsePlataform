@@ -606,5 +606,342 @@
   tab-size: 2;
 }
 
+/* =========================================================
+   MODO CLARO FORMAL PROFESIONAL — CMS & STUDIO
+   Diseño editorial blanco tipo Notion / Linear / Stripe Docs
+   ========================================================= */
+.cms-studio-wrapper[data-cms-theme="light"] {
+  background: #f1f5f9;
+  color: #0f172a;
+}
+
+.cms-studio-wrapper[data-cms-theme="light"] .cms-topbar {
+  background: #ffffff;
+  border-bottom: 1px solid #e2e8f0;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
+}
+
+.cms-studio-wrapper[data-cms-theme="light"] .cms-back-btn {
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  color: #334155;
+}
+
+.cms-studio-wrapper[data-cms-theme="light"] .cms-back-btn:hover {
+  background: #f8fafc;
+  border-color: #4f46e5;
+  color: #0f172a;
+}
+
+.cms-studio-wrapper[data-cms-theme="light"] .cms-course-title-input {
+  color: #0f172a;
+}
+
+.cms-studio-wrapper[data-cms-theme="light"] .cms-course-title-input:hover,
+.cms-studio-wrapper[data-cms-theme="light"] .cms-course-title-input:focus {
+  background: #f8fafc;
+  border-color: #cbd5e1;
+}
+
+.cms-studio-wrapper[data-cms-theme="light"] .cms-pill-toggle {
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  color: #334155;
+}
+
+.cms-studio-wrapper[data-cms-theme="light"] .cms-pill-toggle:hover {
+  background: #f8fafc;
+  border-color: #94a3b8;
+  color: #0f172a;
+}
+
+.cms-studio-wrapper[data-cms-theme="light"] .cms-pill-toggle.active {
+  background: #ecfdf5;
+  border-color: #10b981;
+  color: #047857;
+}
+
+.cms-studio-wrapper[data-cms-theme="light"] .cms-pill-toggle.preview-active {
+  background: #eef2ff;
+  border-color: #4f46e5;
+  color: #3730a3;
+}
+
+.cms-studio-wrapper[data-cms-theme="light"] .cms-save-btn {
+  background: #0f172a;
+  color: #ffffff;
+  letter-spacing: 0.03em;
+  text-transform: none;
+  font-size: 0.85rem;
+}
+
+.cms-studio-wrapper[data-cms-theme="light"] .cms-save-btn:hover:not(:disabled) {
+  background: #1e293b;
+}
+
+.cms-studio-wrapper[data-cms-theme="light"] .cms-left-panel {
+  background: #ffffff;
+  border-right: 1px solid #e2e8f0;
+}
+
+.cms-studio-wrapper[data-cms-theme="light"] .cms-dock {
+  background: #f8fafc;
+  border-right: 1px solid #e2e8f0;
+}
+
+.cms-studio-wrapper[data-cms-theme="light"] .cms-dock-btn {
+  color: #64748b;
+}
+
+.cms-studio-wrapper[data-cms-theme="light"] .cms-dock-btn:hover {
+  color: #0f172a;
+  background: #e2e8f0;
+}
+
+.cms-studio-wrapper[data-cms-theme="light"] .cms-dock-btn.active {
+  color: #4f46e5;
+  background: #eef2ff;
+  border-color: #c7d2fe;
+}
+
+.cms-studio-wrapper[data-cms-theme="light"] .cms-drawer {
+  background: #ffffff;
+  color: #0f172a;
+}
+
+.cms-studio-wrapper[data-cms-theme="light"] .cms-drawer-section-title {
+  color: #475569;
+  letter-spacing: 0.08em;
+}
+
+.cms-studio-wrapper[data-cms-theme="light"] .cms-tool-tile {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  color: #1e293b;
+}
+
+.cms-studio-wrapper[data-cms-theme="light"] .cms-tool-tile:hover {
+  background: #eef2ff;
+  border-color: #6366f1;
+  color: #0f172a;
+}
+
+.cms-studio-wrapper[data-cms-theme="light"] .cms-canvas-scroll {
+  background: #f1f5f9;
+}
+
+.cms-studio-wrapper[data-cms-theme="light"] .cms-page-sheet {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  box-shadow: 0 10px 30px rgba(15, 23, 42, 0.06);
+  color: #0f172a;
+}
+
+.cms-studio-wrapper[data-cms-theme="light"] .cms-page-sheet.pattern-grid {
+  background-image:
+    linear-gradient(rgba(15, 23, 42, 0.04) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(15, 23, 42, 0.04) 1px, transparent 1px);
+  background-size: 30px 30px;
+}
+
+.cms-studio-wrapper[data-cms-theme="light"] .cms-page-sheet.pattern-dots {
+  background-image: radial-gradient(rgba(15, 23, 42, 0.12) 1px, transparent 1px);
+  background-size: 22px 22px;
+}
+
+.cms-studio-wrapper[data-cms-theme="light"] .cms-block-wrapper:hover {
+  border-color: rgba(79, 70, 229, 0.3);
+  background: rgba(79, 70, 229, 0.02);
+}
+
+.cms-studio-wrapper[data-cms-theme="light"] .cms-block-wrapper.selected {
+  border-color: #4f46e5;
+  background: rgba(79, 70, 229, 0.035);
+}
+
+.cms-studio-wrapper[data-cms-theme="light"] .cms-block-toolbar {
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  box-shadow: 0 6px 18px rgba(15, 23, 42, 0.12);
+}
+
+.cms-studio-wrapper[data-cms-theme="light"] .cms-mini-icon-btn {
+  color: #475569;
+}
+
+.cms-studio-wrapper[data-cms-theme="light"] .cms-mini-icon-btn:hover {
+  background: #eef2ff;
+  color: #3730a3;
+}
+
+.cms-studio-wrapper[data-cms-theme="light"] .cms-inspector {
+  background: #ffffff;
+  border-left: 1px solid #e2e8f0;
+  color: #0f172a;
+}
+
+.cms-studio-wrapper[data-cms-theme="light"] .cms-label {
+  color: #475569;
+}
+
+.cms-studio-wrapper[data-cms-theme="light"] .cms-input,
+.cms-studio-wrapper[data-cms-theme="light"] .cms-textarea,
+.cms-studio-wrapper[data-cms-theme="light"] .cms-select {
+  background: #f8fafc;
+  border: 1px solid #cbd5e1;
+  color: #0f172a;
+}
+
+.cms-studio-wrapper[data-cms-theme="light"] .cms-input:focus,
+.cms-studio-wrapper[data-cms-theme="light"] .cms-textarea:focus,
+.cms-studio-wrapper[data-cms-theme="light"] .cms-select:focus {
+  border-color: #4f46e5;
+  background: #ffffff;
+}
+
+.cms-studio-wrapper[data-cms-theme="light"] .cms-color-swatch {
+  border-color: #cbd5e1;
+}
+
+.cms-studio-wrapper[data-cms-theme="light"] .cms-color-swatch.active {
+  border-color: #0f172a;
+}
+
+.cms-studio-wrapper[data-cms-theme="light"] .cms-inspector-tabs {
+  background: #f1f5f9;
+  border: 1px solid #e2e8f0;
+}
+
+.cms-studio-wrapper[data-cms-theme="light"] .cms-inspector-tab {
+  color: #64748b;
+}
+
+.cms-studio-wrapper[data-cms-theme="light"] .cms-inspector-tab:hover {
+  color: #0f172a;
+  background: rgba(15, 23, 42, 0.04);
+}
+
+.cms-studio-wrapper[data-cms-theme="light"] .cms-inspector-tab.active {
+  background: #ffffff;
+  color: #0f172a;
+  border-color: #cbd5e1;
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.08);
+}
+
+.cms-studio-wrapper[data-cms-theme="light"] .cms-range {
+  accent-color: #4f46e5;
+}
+
+/* --- CONSOLA ADMIN (/cms) MODO CLARO Y OSCURO --- */
+.cms-admin-page {
+  min-height: calc(100vh - 70px);
+  background: var(--ac-bg);
+  color: var(--ac-heading);
+  padding: 2.25rem 0 4.5rem;
+  transition: background 0.2s ease, color 0.2s ease;
+}
+
+.cms-admin-container {
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 0 1.5rem;
+}
+
+.cms-admin-card {
+  background: var(--ac-surface);
+  border: 1px solid var(--ac-border);
+  border-radius: 14px;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+}
+
+.cms-admin-input,
+.cms-admin-select,
+.cms-admin-textarea {
+  background: var(--ac-surface-2);
+  border: 1px solid var(--ac-border-strong);
+  color: var(--ac-heading);
+  border-radius: 10px;
+  font-family: inherit;
+  outline: none;
+  transition: border-color 0.15s ease;
+}
+
+.cms-admin-input:focus,
+.cms-admin-select:focus,
+.cms-admin-textarea:focus {
+  border-color: var(--ac-accent);
+}
+
+.cms-admin-btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  padding: 0.7rem 1.2rem;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  background: var(--ac-accent);
+  color: #ffffff;
+  font-weight: 700;
+  font-size: 0.86rem;
+  cursor: pointer;
+  text-decoration: none;
+  transition: opacity 0.15s ease, transform 0.12s ease;
+}
+
+.cms-admin-btn-primary:hover:not(:disabled) {
+  opacity: 0.92;
+}
+
+.cms-admin-btn-ghost {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  padding: 0.65rem 1.05rem;
+  border-radius: 10px;
+  border: 1px solid var(--ac-border-strong);
+  background: var(--ac-surface);
+  color: var(--ac-heading);
+  font-weight: 600;
+  font-size: 0.84rem;
+  cursor: pointer;
+  text-decoration: none;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.cms-admin-btn-ghost:hover:not(:disabled) {
+  background: var(--ac-surface-2);
+  border-color: var(--ac-accent);
+}
+
+.cms-admin-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.48rem;
+  padding: 0.62rem 1.1rem;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ac-muted);
+  font-weight: 600;
+  font-size: 0.86rem;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.cms-admin-tab:hover {
+  color: var(--ac-heading);
+  background: var(--ac-surface-2);
+}
+
+.cms-admin-tab.active {
+  background: var(--ac-surface);
+  border-color: var(--ac-border-strong);
+  color: var(--ac-heading);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06);
+}
+
+
 
 
