@@ -1082,14 +1082,30 @@ export default function CourseStudentViewerPage() {
 
                 {/* Mini fila de instructor */}
                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.7rem' }}>
-                  <span className="ac-avatar" style={{ width: 34, height: 34, fontSize: '0.78rem' }}>
-                    {getInitials(courseGov.instructor_nombre)}
-                  </span>
+                  {courseGov.instructor_avatar_url ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={courseGov.instructor_avatar_url}
+                      alt={courseGov.instructor_nombre}
+                      style={{
+                        width: 38,
+                        height: 38,
+                        borderRadius: '999px',
+                        objectFit: 'cover',
+                        border: '1px solid var(--ac-border-strong)',
+                        flexShrink: 0,
+                      }}
+                    />
+                  ) : (
+                    <span className="ac-avatar" style={{ width: 36, height: 36, fontSize: '0.78rem' }}>
+                      {getInitials(courseGov.instructor_nombre)}
+                    </span>
+                  )}
                   <div>
-                    <div style={{ fontSize: '0.86rem', color: '#ffffff', fontWeight: 600 }}>
+                    <div style={{ fontSize: '0.86rem', color: 'var(--ac-heading)', fontWeight: 600 }}>
                       Impartido por {courseGov.instructor_nombre}
                     </div>
-                    <div style={{ fontSize: '0.76rem', color: '#94a3b8' }}>
+                    <div style={{ fontSize: '0.76rem', color: 'var(--ac-muted)' }}>
                       {courseGov.instructor_rol}
                     </div>
                   </div>
@@ -1279,6 +1295,29 @@ export default function CourseStudentViewerPage() {
                 </section>
               )}
 
+              {/* PROYECTO FINAL DEL PROGRAMA */}
+              {courseGov.proyecto_final && (
+                <section
+                  style={{
+                    background: 'var(--ac-surface)',
+                    border: '1px solid var(--ac-border)',
+                    borderLeft: '3px solid var(--ac-accent)',
+                    borderRadius: '14px',
+                    padding: '1.45rem 1.65rem',
+                  }}
+                >
+                  <div style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--ac-accent)', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: '0.35rem' }}>
+                    Proyecto entregable
+                  </div>
+                  <h2 style={{ fontFamily: "'Plus Jakarta Sans', sans-serif", fontSize: '1.22rem', fontWeight: 700, margin: '0 0 0.5rem', color: 'var(--ac-heading)' }}>
+                    Lo que construirás al finalizar
+                  </h2>
+                  <p style={{ margin: 0, color: 'var(--ac-prose)', fontSize: '0.92rem', lineHeight: 1.68 }}>
+                    {courseGov.proyecto_final}
+                  </p>
+                </section>
+              )}
+
               {/* REQUISITOS PREVIOS */}
               {courseGov.requisitos_previos && (
                 <section>
@@ -1402,26 +1441,58 @@ export default function CourseStudentViewerPage() {
                   background: 'var(--ac-surface)',
                   border: '1px solid var(--ac-border)',
                   borderRadius: '16px',
-                  padding: '1.5rem',
+                  padding: '1.5rem 1.65rem',
                   display: 'flex',
-                  alignItems: 'center',
-                  gap: '1.15rem',
+                  alignItems: 'flex-start',
+                  gap: '1.2rem',
                   flexWrap: 'wrap',
                 }}
               >
-                <span className="ac-avatar ac-avatar-lg">
-                  {getInitials(courseGov.instructor_nombre)}
-                </span>
-                <div>
-                  <div style={{ fontSize: '0.72rem', fontWeight: 700, color: '#a78bfa', textTransform: 'uppercase', letterSpacing: '0.08em' }}>
-                    Instructor
+                {courseGov.instructor_avatar_url ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={courseGov.instructor_avatar_url}
+                    alt={courseGov.instructor_nombre}
+                    style={{
+                      width: 64,
+                      height: 64,
+                      borderRadius: '999px',
+                      objectFit: 'cover',
+                      border: '1px solid var(--ac-border-strong)',
+                      flexShrink: 0,
+                    }}
+                  />
+                ) : (
+                  <span className="ac-avatar ac-avatar-lg">
+                    {getInitials(courseGov.instructor_nombre)}
+                  </span>
+                )}
+                <div style={{ flex: 1, minWidth: 220 }}>
+                  <div style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--ac-accent)', textTransform: 'uppercase', letterSpacing: '0.08em' }}>
+                    Instructor del programa
                   </div>
-                  <div style={{ fontFamily: "'Outfit', sans-serif", fontSize: '1.2rem', fontWeight: 700, color: '#ffffff' }}>
+                  <div style={{ fontFamily: "'Plus Jakarta Sans', sans-serif", fontSize: '1.2rem', fontWeight: 700, color: 'var(--ac-heading)', marginTop: '0.15rem' }}>
                     {courseGov.instructor_nombre}
                   </div>
-                  <div style={{ fontSize: '0.85rem', color: '#94a3b8' }}>
+                  <div style={{ fontSize: '0.84rem', color: 'var(--ac-muted)', marginBottom: courseGov.instructor_bio ? '0.6rem' : 0 }}>
                     {courseGov.instructor_rol} · CodePulse Academy
                   </div>
+                  {courseGov.instructor_bio && (
+                    <p style={{ margin: '0 0 0.7rem', fontSize: '0.88rem', color: 'var(--ac-prose)', lineHeight: 1.62 }}>
+                      {courseGov.instructor_bio}
+                    </p>
+                  )}
+                  {courseGov.instructor_linkedin && (
+                    <a
+                      href={courseGov.instructor_linkedin}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="ac-btn-ghost"
+                      style={{ padding: '0.38rem 0.75rem', fontSize: '0.76rem' }}
+                    >
+                      Perfil profesional <ExternalLink size={12} />
+                    </a>
+                  )}
                 </div>
               </section>
 

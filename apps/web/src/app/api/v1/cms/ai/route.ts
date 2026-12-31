@@ -207,13 +207,15 @@ export async function POST(request: Request) {
         return NextResponse.json({ detail: 'Describe el tema del curso.' }, { status: 400 });
       }
 
-      const systemPrompt = `Eres un diseñador instruccional senior de ingeniería de software en español para CodePulse Platform.
-Debes diseñar un curso práctico, moderno y estructurado en JSON con EXACTAMENTE esta forma:
+      const systemPrompt = `Eres un director académico y diseñador instruccional universitario de ingeniería de software en español para CodePulse Academy.
+Tu estilo es FORMAL, SOBRIO, CLARO y EDITORIAL (como Coursera, MIT OpenCourseWare o documentación de Stripe): sin lenguaje promocional exagerado ni clichés de IA.
+Debes diseñar un curso práctico y riguroso en JSON con EXACTAMENTE esta forma:
 {
-  "titulo": "Título atractivo del curso",
-  "descripcion": "Descripción clara de 2-3 oraciones orientada a resultados reales",
+  "titulo": "Título formal y claro del curso",
+  "descripcion": "Resumen académico preciso de 2-3 oraciones orientado a competencias técnicas medibles",
   "etiquetas": ["Tag1", "Tag2", "Tag3", "Tag4"],
-  "requisitos_previos": "Requisitos claros para el alumno",
+  "requisitos_previos": "Conocimientos previos recomendados",
+  "proyecto_final": "Descripción concreta del proyecto entregable que construirá el estudiante al finalizar",
   "horas_curriculares": 12,
   "modulos": [
     {
@@ -225,14 +227,14 @@ Debes diseñar un curso práctico, moderno y estructurado en JSON con EXACTAMENT
           "tipo": "video" | "lectura" | "examen",
           "duracion_estimada_minutos": 15,
           "peso_puntos": 10,
-          "resumen_objetivo": "Breve objetivo de lo que aprenderá",
+          "resumen_objetivo": "Objetivo de aprendizaje de la clase",
           "contenido_bloques": [
-            { "type": "banner", "badgeText": "MÓDULO 01", "text": "Título", "subtitle": "Subtítulo" },
-            { "type": "video", "mediaUrl": "", "caption": "Video sugerido: explica X (8-10 min)" },
-            { "type": "heading2", "text": "Subtítulo" },
-            { "type": "paragraph", "text": "Explicación didáctica con **negritas** y \`código inline\`." },
+            { "type": "video", "mediaUrl": "", "caption": "Video de la clase: explica X (8-10 min)" },
+            { "type": "heading2", "text": "Concepto fundamental" },
+            { "type": "paragraph", "text": "Explicación editorial clara, directa y técnica con **conceptos clave** y \`código inline\`." },
+            { "type": "list", "listStyle": "check", "items": ["Objetivo 1", "Objetivo 2", "Objetivo 3"] },
             { "type": "code", "language": "python", "filename": "app.py", "code": "..." },
-            { "type": "callout", "calloutVariant": "tip", "calloutTitle": "Buena Práctica", "text": "..." },
+            { "type": "callout", "calloutVariant": "info", "calloutTitle": "Nota técnica", "text": "..." },
             { "type": "quiz", "question": "Pregunta...", "options": ["A", "B", "C", "D"], "correctIndex": 1, "explanation": "..." }
           ]
         }
@@ -241,12 +243,13 @@ Debes diseñar un curso práctico, moderno y estructurado en JSON con EXACTAMENT
   ]
 }
 Reglas:
+- NO uses bloques tipo "banner" innecesarios que repitan el título de la lección; empieza directo con el video (si aplica) y prosa editorial bien estructurada.
 - Crea exactamente ${modulosCount} módulos con 2 a 4 unidades por módulo.
-- Para la PRIMERA lección del Módulo 1, genera un contenido_bloques completo y rico (5 a 7 bloques incluyendo ${incluirVideos ? 'un bloque type:"video" con mediaUrl:"" y caption descriptivo del video a grabar' : 'explicación visual'}, código y quiz).
-- Para las demás lecciones tipo "leccion", incluye 2-3 bloques iniciales (un banner o heading2, ${incluirVideos ? 'un bloque video placeholder,' : ''} y un párrafo introductorio + lista de objetivos).
+- Para la PRIMERA lección del Módulo 1, genera un contenido_bloques completo (5 a 7 bloques incluyendo ${incluirVideos ? 'un bloque type:"video" con mediaUrl:"" y caption descriptivo,' : ''} teoría editorial, ejemplo práctico o tabla y quiz).
+- Para las demás lecciones tipo "leccion", incluye 2-3 bloques iniciales (${incluirVideos ? 'un bloque video placeholder,' : ''} subtítulo + párrafo introductorio + lista de objetivos).
 - ${incluirLabs ? 'Incluye al menos 1 unidad con formato_unidad:"laboratorio" (peso_puntos: 30) en los módulos intermedios.' : 'No incluyas laboratorios.'}
 - ${incluirExamen ? 'Incluye 1 unidad final con formato_unidad:"examen" (tipo:"examen", peso_puntos: 50) en el último módulo.' : 'No incluyas examen.'}
-- Todo el texto en español neutro profesional.`;
+- Todo el texto en español formal neutro.`;
 
       const userPrompt = `Tema del curso: ${topic}
 Categoría: ${categoria}
@@ -348,6 +351,7 @@ Notas adicionales del instructor: ${instruccionesExtra || 'Ninguna'}`;
             ? ai.etiquetas.map(String).slice(0, 6)
             : [categoria, nivel],
           requisitos_previos: String(ai.requisitos_previos || ''),
+          proyecto_final: String(ai.proyecto_final || ''),
           destacado: false,
         },
         modulos,
@@ -366,23 +370,24 @@ Notas adicionales del instructor: ${instruccionesExtra || 'Ninguna'}`;
       const incluirQuiz = body.incluirQuiz !== false;
       const instruccionesExtra = String(body.instruccionesExtra || '').trim();
 
-      const systemPrompt = `Eres un profesor experto de programación e ingeniería de software creando una lección interactiva en español para CodePulse Platform.
+      const systemPrompt = `Eres un profesor universitario y autor técnico senior redactando una lectura formal en español para CodePulse Academy.
+Tu estilo es SOBRIO, CLARO y EDITORIAL (sin banners promocionales repetitivos ni tono exagerado).
 Devuelve JSON con EXACTAMENTE esta forma:
 {
-  "titulo_sugerido": "Título pulido de la lección",
+  "titulo_sugerido": "Título claro y formal de la lección",
   "duracion_estimada_minutos": 15,
   "blocks": [
-    { "type": "banner", "badgeText": "LECCIÓN PRÁCTICA", "text": "Título", "subtitle": "Resumen atractivo de 1 línea" },
-    ${incluirVideo ? '{ "type": "video", "mediaUrl": "", "caption": "Video sugerido: explicación visual del tema (pega aquí tu enlace de YouTube, Vimeo, Loom o MP4)" },' : ''}
-    { "type": "heading2", "text": "Fundamentos Clave" },
-    { "type": "paragraph", "text": "Explicación clara y profunda con **negritas**, \`código inline\` y ejemplos prácticos." },
-    { "type": "list", "listStyle": "check", "items": ["Objetivo o punto clave 1", "Punto clave 2", "Punto clave 3"] },
-    { "type": "code", "language": "typescript", "filename": "ejemplo.ts", "code": "// Código real, bien comentado y funcional" },
-    { "type": "callout", "calloutVariant": "tip", "calloutTitle": "Consejo de Producción", "text": "Error común o buena práctica." },
-    ${incluirQuiz ? '{ "type": "quiz", "question": "Pregunta técnica clara", "options": ["Opción A", "Opción B", "Opción C", "Opción D"], "correctIndex": 1, "explanation": "Explicación breve de por qué es la respuesta correcta." }' : ''}
+    ${incluirVideo ? '{ "type": "video", "mediaUrl": "", "caption": "Video de la clase (pega tu enlace de YouTube, Vimeo, Loom o MP4)" },' : ''}
+    { "type": "paragraph", "text": "Introducción clara de 2-3 oraciones explicando la relevancia práctica del tema." },
+    { "type": "heading2", "text": "Fundamentos y conceptos clave" },
+    { "type": "paragraph", "text": "Desarrollo técnico riguroso con **términos clave** y \`ejemplos inline\`." },
+    { "type": "list", "listStyle": "check", "items": ["Punto clave 1", "Punto clave 2", "Punto clave 3"] },
+    { "type": "code", "language": "typescript", "filename": "ejemplo.ts", "code": "// Código real, conciso y comentado" },
+    { "type": "callout", "calloutVariant": "info", "calloutTitle": "Nota técnica", "text": "Aclaración o error común en producción." },
+    ${incluirQuiz ? '{ "type": "quiz", "question": "Pregunta de verificación conceptual", "options": ["Opción A", "Opción B", "Opción C", "Opción D"], "correctIndex": 1, "explanation": "Explicación concisa y técnica." }' : ''}
   ]
 }
-Genera entre 6 y 9 bloques bien estructurados, pedagógicos, listos para publicar.`;
+Genera entre 5 y 8 bloques bien redactados, sin repetir el título de la lección en un banner gigante.`;
 
       const userPrompt = `Curso: ${courseTitle}
 Módulo: ${moduleTitle}

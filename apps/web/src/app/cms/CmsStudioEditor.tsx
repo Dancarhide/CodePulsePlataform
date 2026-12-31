@@ -382,11 +382,26 @@ export default function CmsStudioEditor({
   };
 
   const applyLessonTemplate = (
-    preset: 'canva-showcase' | 'cyber-lab' | 'split-50-50' | 'cloud-arch' | 'study-deck'
+    preset: 'formal-article' | 'canva-showcase' | 'cyber-lab' | 'split-50-50' | 'cloud-arch' | 'study-deck'
   ) => {
     if (!activeLesson) return;
     let blocks: CmsBlock[] = [];
-    if (preset === 'canva-showcase') {
+    if (preset === 'formal-article') {
+      const intro = createDefaultBlock('paragraph');
+      intro.text =
+        'En esta lectura analizaremos los fundamentos técnicos y su aplicación directa en equipos de ingeniería reales.';
+      const h2 = createDefaultBlock('heading2');
+      h2.text = '1. Conceptos fundamentales';
+      const body = createDefaultBlock('paragraph');
+      body.text =
+        'Desarrolla aquí la explicación principal con **conceptos clave**, ejemplos concretos y referencias claras. Mantén los párrafos breves para facilitar la lectura.';
+      const tbl = createDefaultBlock('table');
+      const note = createDefaultBlock('callout');
+      note.calloutVariant = 'info';
+      note.calloutTitle = 'Nota técnica';
+      note.text = 'Resume aquí un criterio clave o error frecuente que el estudiante debe evitar.';
+      blocks = [intro, h2, body, tbl, note, createDefaultBlock('quiz')];
+    } else if (preset === 'canva-showcase') {
       blocks = [
         createDefaultBlock('canvas_free'),
         createDefaultBlock('badges'),
@@ -1584,6 +1599,18 @@ export default function CmsStudioEditor({
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
                   <button
                     type="button"
+                    onClick={() => applyLessonTemplate('formal-article')}
+                    className="cms-tool-tile"
+                    style={{ width: '100%', borderColor: 'rgba(16, 185, 129, 0.45)' }}
+                  >
+                    <strong style={{ color: '#34d399' }}>Artículo Académico Formal (Recomendado)</strong>
+                    <span style={{ fontSize: '0.73rem', color: '#94a3b8' }}>
+                      Prosa limpia editorial sin cajas saturadas: introducción, subtítulo, tabla sobria, nota técnica y quiz.
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
                     onClick={() => applyLessonTemplate('canva-showcase')}
                     className="cms-tool-tile"
                     style={{ width: '100%' }}
@@ -1822,6 +1849,101 @@ export default function CmsStudioEditor({
                     className="cms-input"
                     value={courseGov.instructor_nombre}
                     onChange={(e) => updateGovernance({ instructor_nombre: e.target.value })}
+                  />
+                </div>
+
+                <div className="cms-field-group">
+                  <label className="cms-label">Cargo / Especialidad del Instructor</label>
+                  <input
+                    type="text"
+                    className="cms-input"
+                    placeholder="Ej. Staff Software Engineer · Arquitecto Cloud"
+                    value={courseGov.instructor_rol}
+                    onChange={(e) => updateGovernance({ instructor_rol: e.target.value })}
+                  />
+                </div>
+
+                <div className="cms-field-group">
+                  <label className="cms-label">Foto Real del Instructor (URL o Subir)</label>
+                  <div style={{ display: 'flex', gap: '0.4rem', alignItems: 'center' }}>
+                    <input
+                      type="text"
+                      className="cms-input"
+                      placeholder="https://... o sube tu foto"
+                      value={courseGov.instructor_avatar_url}
+                      onChange={(e) => updateGovernance({ instructor_avatar_url: e.target.value })}
+                    />
+                    <label
+                      className="cms-pill-toggle"
+                      style={{ padding: '0.45rem 0.65rem', cursor: 'pointer', flexShrink: 0 }}
+                      title="Subir foto desde tu equipo"
+                    >
+                      <Upload size={13} />
+                      <input
+                        type="file"
+                        accept="image/*"
+                        style={{ display: 'none' }}
+                        onChange={async (e) => {
+                          const file = e.target.files?.[0];
+                          if (!file) return;
+                          try {
+                            const reader = new FileReader();
+                            reader.onload = () => {
+                              const img = new window.Image();
+                              img.onload = () => {
+                                const size = 240;
+                                const scale = Math.min(size / img.width, size / img.height, 1);
+                                const canvas = document.createElement('canvas');
+                                canvas.width = Math.round(img.width * scale);
+                                canvas.height = Math.round(img.height * scale);
+                                const ctx = canvas.getContext('2d');
+                                ctx?.drawImage(img, 0, 0, canvas.width, canvas.height);
+                                updateGovernance({
+                                  instructor_avatar_url: canvas.toDataURL('image/jpeg', 0.85),
+                                });
+                              };
+                              img.src = String(reader.result);
+                            };
+                            reader.readAsDataURL(file);
+                          } catch {
+                            // ignore
+                          }
+                        }}
+                      />
+                    </label>
+                  </div>
+                </div>
+
+                <div className="cms-field-group">
+                  <label className="cms-label">Biografía Corta del Instructor</label>
+                  <textarea
+                    rows={2}
+                    className="cms-textarea"
+                    placeholder="Experiencia real, proyectos liderados o especialidad..."
+                    value={courseGov.instructor_bio}
+                    onChange={(e) => updateGovernance({ instructor_bio: e.target.value })}
+                  />
+                </div>
+
+                <div className="cms-field-group">
+                  <label className="cms-label">LinkedIn o GitHub del Instructor</label>
+                  <input
+                    type="text"
+                    className="cms-input"
+                    placeholder="https://linkedin.com/in/tu-perfil"
+                    value={courseGov.instructor_linkedin}
+                    onChange={(e) => updateGovernance({ instructor_linkedin: e.target.value })}
+                  />
+                </div>
+
+                <div className="cms-field-group">
+                  <label className="cms-label">Proyecto Final del Curso (Opcional)</label>
+                  <textarea
+                    rows={2}
+                    className="cms-textarea"
+                    placeholder="Ej. Al finalizar construirás un tablero ágil completo y un flujo de sprints listo para producción."
+                    value={courseGov.proyecto_final}
+                    onChange={(e) => updateGovernance({ proyecto_final: e.target.value })}
                   />
                 </div>
 

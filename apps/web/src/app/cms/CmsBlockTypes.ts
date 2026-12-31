@@ -389,6 +389,10 @@ export interface CourseGovernanceConfig {
   horas_curriculares?: number;
   instructor_nombre?: string;
   instructor_rol?: string;
+  instructor_avatar_url?: string;
+  instructor_bio?: string;
+  instructor_linkedin?: string;
+  proyecto_final?: string;
   etiquetas?: string[];
   requisitos_previos?: string;
   codigo_acceso?: string;
@@ -436,6 +440,10 @@ export function resolveCourseGovernance(course: Partial<CmsCourse>): Required<Co
     horas_curriculares: Number(cfg.horas_curriculares) || 0,
     instructor_nombre: cfg.instructor_nombre || 'Equipo Ingeniería CodePulse',
     instructor_rol: cfg.instructor_rol || 'Arquitectura & Desarrollo',
+    instructor_avatar_url: cfg.instructor_avatar_url || '',
+    instructor_bio: cfg.instructor_bio || '',
+    instructor_linkedin: cfg.instructor_linkedin || '',
+    proyecto_final: cfg.proyecto_final || '',
     etiquetas: Array.isArray(cfg.etiquetas) ? cfg.etiquetas : [],
     requisitos_previos: cfg.requisitos_previos || '',
     codigo_acceso: cfg.codigo_acceso || '',

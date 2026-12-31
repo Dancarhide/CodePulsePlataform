@@ -816,10 +816,26 @@ export default function CursosPage() {
                         </div>
 
                         <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
-                          {/* Instructor con avatar */}
+                          {/* Instructor con foto real o iniciales */}
                           <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem' }}>
-                            <span className="ac-avatar">{getInitials(gov.instructor_nombre)}</span>
-                            <span style={{ fontSize: '0.8rem', color: '#cbd5e1', fontWeight: 500 }}>
+                            {gov.instructor_avatar_url ? (
+                              // eslint-disable-next-line @next/next/no-img-element
+                              <img
+                                src={gov.instructor_avatar_url}
+                                alt={gov.instructor_nombre}
+                                style={{
+                                  width: 26,
+                                  height: 26,
+                                  borderRadius: '999px',
+                                  objectFit: 'cover',
+                                  border: '1px solid var(--ac-border)',
+                                  flexShrink: 0,
+                                }}
+                              />
+                            ) : (
+                              <span className="ac-avatar">{getInitials(gov.instructor_nombre)}</span>
+                            )}
+                            <span style={{ fontSize: '0.8rem', color: 'var(--ac-muted)', fontWeight: 500 }}>
                               {gov.instructor_nombre}
                             </span>
                           </div>
