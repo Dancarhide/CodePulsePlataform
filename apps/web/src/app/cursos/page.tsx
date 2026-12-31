@@ -4,29 +4,25 @@ import React, { useEffect, useMemo, useState, useCallback } from 'react';
 import Link from 'next/link';
 import {
   BookOpen,
-  ArrowUpRight,
-  Layers,
   Search,
-  Loader2,
   Award,
   FlaskConical,
   Star,
   Clock,
-  SlidersHorizontal,
   X,
   Lock,
   Sparkles,
-  User,
   AlertTriangle,
   RefreshCw,
   CheckCircle2,
   Play,
-  Users,
-  KeyRound,
+  ArrowRight,
+  GraduationCap,
 } from 'lucide-react';
 import DashboardComponent from '../DashboardComponent';
 import { CmsCourse, resolveCourseGovernance } from '../cms/CmsBlockTypes';
 import { getActiveSessionUser, getAuthHeaders } from '../lib/authHeaders';
+import './academy.css';
 
 interface EnrollmentInfo {
   curso_slug: string;
@@ -34,25 +30,36 @@ interface EnrollmentInfo {
   completado: boolean;
   ultima_unidad_clave?: string | null;
   certificado_folio?: string | null;
+  actualizado_en?: string | null;
 }
 
 const PAGE_SIZE = 9;
 
-function getCatalogCoverGradient(category: string, accent?: string): string {
+function getInitials(name: string): string {
+  const parts = String(name || 'CP')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  if (parts.length === 0) return 'CP';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
+}
+
+function getEditorialCoverArt(category: string, accent?: string): string {
   if (accent && accent !== '#9333ea') {
-    return `radial-gradient(circle at 85% 20%, ${accent}55 0%, rgba(14, 8, 28, 0.96) 72%)`;
+    return `radial-gradient(circle at 80% 18%, ${accent}48 0%, #111320 68%, #090b12 100%)`;
   }
   const cat = (category || '').toLowerCase();
   if (cat.includes('ciber') || cat.includes('seguridad')) {
-    return 'linear-gradient(135deg, #061826 0%, #0e7490 52%, #1e1b4b 100%)';
+    return 'radial-gradient(circle at 85% 20%, rgba(6, 182, 212, 0.35), transparent 55%), linear-gradient(135deg, #0b1322 0%, #11192e 60%, #090c14 100%)';
   }
   if (cat.includes('cloud') || cat.includes('devops') || cat.includes('redes')) {
-    return 'linear-gradient(135deg, #090d24 0%, #1d4ed8 55%, #0891b2 100%)';
+    return 'radial-gradient(circle at 82% 20%, rgba(59, 130, 246, 0.38), transparent 55%), linear-gradient(135deg, #0b1124 0%, #121a35 60%, #090b12 100%)';
   }
   if (cat.includes('ia') || cat.includes('inteligencia') || cat.includes('datos')) {
-    return 'linear-gradient(135deg, #1a0926 0%, #7e22ce 50%, #3b1b8c 100%)';
+    return 'radial-gradient(circle at 80% 20%, rgba(168, 85, 247, 0.42), transparent 55%), linear-gradient(135deg, #140f24 0%, #18132c 60%, #090b12 100%)';
   }
-  return 'linear-gradient(135deg, #1b0c40 0%, #3b1b8c 50%, #0d061c 100%)';
+  return 'radial-gradient(circle at 82% 22%, rgba(139, 92, 246, 0.36), transparent 55%), linear-gradient(135deg, #111322 0%, #15172a 60%, #090b12 100%)';
 }
 
 function formatCatalogDuration(minutes?: number, customHours?: number): string {
@@ -71,11 +78,9 @@ export default function CursosPage() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [isLoggedIn, setIsLoggedIn] = useState(false);
 
-  // Progreso e inscripciones del estudiante actual
   const [enrollmentsBySlug, setEnrollmentsBySlug] = useState<Record<string, EnrollmentInfo>>({});
   const [earnedPointsBySlug, setEarnedPointsBySlug] = useState<Record<string, number>>({});
 
-  // Buscador, filtros multicriterio y paginación
   const [search, setSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('Todos');
   const [selectedLevel, setSelectedLevel] = useState<string>('Todos');
@@ -83,9 +88,9 @@ export default function CursosPage() {
   const [featureFilter, setFeatureFilter] = useState<
     'todos' | 'con_labs' | 'con_examen' | 'certificado' | 'destacados'
   >('todos');
-  const [sortBy, setSortBy] = useState<'destacados' | 'titulo' | 'puntos' | 'duracion' | 'calificacion'>(
-    'destacados'
-  );
+  const [sortBy, setSortBy] = useState<
+    'destacados' | 'titulo' | 'puntos' | 'duracion' | 'calificacion'
+  >('destacados');
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
 
   const loadCatalog = useCallback(async () => {
@@ -98,13 +103,8 @@ export default function CursosPage() {
         throw new Error(errData.detail || `Error HTTP ${res.status}`);
       }
       const data = await res.json();
-      if (Array.isArray(data.courses)) {
-        setCourses(data.courses);
-      } else {
-        setCourses([]);
-      }
+      setCourses(Array.isArray(data.courses) ? data.courses : []);
     } catch (err: any) {
-      console.error('Error cargando catálogo de cursos:', err);
       setLoadError(err?.message || 'No se pudo conectar con el servidor de cursos.');
     } finally {
       setLoading(false);
@@ -136,6 +136,7 @@ export default function CursosPage() {
               completado: Boolean(e.completado),
               ultima_unidad_clave: e.ultima_unidad_clave || null,
               certificado_folio: e.certificado_folio || null,
+              actualizado_en: e.actualizado_en || null,
             };
           });
           setEnrollmentsBySlug(map);
@@ -162,13 +163,12 @@ export default function CursosPage() {
     loadUserProgress();
   }, [loadCatalog, loadUserProgress]);
 
-  // Reiniciar paginación al cambiar filtros
   useEffect(() => {
     setVisibleCount(PAGE_SIZE);
   }, [search, selectedCategory, selectedLevel, featureFilter, progressTab, sortBy]);
 
   const getCourseProgress = useCallback(
-    (course: CmsCourse): { enrolled: boolean; percent: number; completed: boolean; certFolio?: string | null } => {
+    (course: CmsCourse) => {
       const enr = enrollmentsBySlug[course.slug];
       const earned = earnedPointsBySlug[course.slug] || 0;
       const total = Number(course.total_puntos || 0);
@@ -181,10 +181,20 @@ export default function CursosPage() {
         percent: pct,
         completed,
         certFolio: enr?.certificado_folio,
+        updatedAt: enr?.actualizado_en || '',
       };
     },
     [enrollmentsBySlug, earnedPointsBySlug]
   );
+
+  const continueCourse = useMemo(() => {
+    const inProgress = courses
+      .map((c) => ({ course: c, prog: getCourseProgress(c) }))
+      .filter((x) => x.prog.enrolled && !x.prog.completed);
+    if (inProgress.length === 0) return null;
+    inProgress.sort((a, b) => (b.prog.updatedAt || '').localeCompare(a.prog.updatedAt || ''));
+    return inProgress[0];
+  }, [courses, getCourseProgress]);
 
   const progressCounts = useMemo(() => {
     let enProgreso = 0;
@@ -218,32 +228,28 @@ export default function CursosPage() {
 
       if (progressTab === 'en_progreso' && !(prog.enrolled && !prog.completed)) return false;
       if (progressTab === 'completados' && !prog.completed) return false;
-
       if (
         selectedCategory !== 'Todos' &&
         (c.categoria || 'Desarrollo de Software') !== selectedCategory
       ) {
         return false;
       }
-
       if (selectedLevel !== 'Todos' && (c.nivel || 'intermedio') !== selectedLevel) {
         return false;
       }
-
       if (featureFilter === 'con_labs' && Number(c.total_laboratorios || 0) === 0) return false;
       if (featureFilter === 'con_examen' && Number(c.total_examenes || 0) === 0) return false;
       if (featureFilter === 'certificado' && !gov.otorga_certificado) return false;
       if (featureFilter === 'destacados' && !gov.destacado) return false;
 
       if (q) {
-        const matchTitle = c.titulo.toLowerCase().includes(q);
-        const matchDesc = (c.descripcion || '').toLowerCase().includes(q);
-        const matchCat = (c.categoria || '').toLowerCase().includes(q);
-        const matchInst = gov.instructor_nombre.toLowerCase().includes(q);
-        const matchTag = gov.etiquetas.some((t) => t.toLowerCase().includes(q));
-        if (!matchTitle && !matchDesc && !matchCat && !matchInst && !matchTag) {
-          return false;
-        }
+        const match =
+          c.titulo.toLowerCase().includes(q) ||
+          (c.descripcion || '').toLowerCase().includes(q) ||
+          (c.categoria || '').toLowerCase().includes(q) ||
+          gov.instructor_nombre.toLowerCase().includes(q) ||
+          gov.etiquetas.some((t) => t.toLowerCase().includes(q));
+        if (!match) return false;
       }
 
       return true;
@@ -254,16 +260,11 @@ export default function CursosPage() {
       const govB = resolveCourseGovernance(b);
 
       if (sortBy === 'titulo') return a.titulo.localeCompare(b.titulo);
-      if (sortBy === 'puntos')
-        return Number(b.total_puntos || 0) - Number(a.total_puntos || 0);
+      if (sortBy === 'puntos') return Number(b.total_puntos || 0) - Number(a.total_puntos || 0);
       if (sortBy === 'duracion')
-        return (
-          Number(b.duracion_total_minutos || 0) - Number(a.duracion_total_minutos || 0)
-        );
+        return Number(b.duracion_total_minutos || 0) - Number(a.duracion_total_minutos || 0);
       if (sortBy === 'calificacion')
-        return (
-          Number(b.promedio_calificacion || 0) - Number(a.promedio_calificacion || 0)
-        );
+        return Number(b.promedio_calificacion || 0) - Number(a.promedio_calificacion || 0);
 
       if (govB.destacado !== govA.destacado) return govB.destacado ? 1 : -1;
       if (govA.estado_curso !== govB.estado_curso) {
@@ -284,7 +285,6 @@ export default function CursosPage() {
 
   const displayedCourses = filtered.slice(0, visibleCount);
   const hasMore = visibleCount < filtered.length;
-
   const hasFilters =
     search.trim() !== '' ||
     selectedCategory !== 'Todos' ||
@@ -296,520 +296,392 @@ export default function CursosPage() {
 
   return (
     <DashboardComponent allowPublic>
-      <div className="amber-inner-container">
-        {/* ENCABEZADO DEL CATÁLOGO */}
-        <div
-          className="amber-section-header"
-          style={{
-            display: 'flex',
-            flexWrap: 'wrap',
-            alignItems: 'flex-end',
-            justifyContent: 'space-between',
-            gap: '1.25rem',
-          }}
-        >
-          <div>
-            <span className="amber-kicker" style={{ color: '#a066ff' }}>
-              // CATÁLOGO DE INGENIERÍA &amp; PRÁCTICA
-            </span>
-            <h1
-              className="amber-section-title"
-              style={{ fontFamily: "'Outfit', sans-serif", marginBottom: '0.35rem' }}
-            >
-              CURSOS &amp; ESPECIALIZACIONES
-            </h1>
-            <p style={{ color: '#cbd5e1', fontSize: '0.95rem', margin: 0, maxWidth: 640 }}>
-              Rutas técnicas diseñadas con laboratorios evaluables, retos interactivos en sandbox,
-              exámenes verificados, certificados oficiales y progreso conectado a tu perfil.
-            </p>
-          </div>
-
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.65rem' }}>
-            <div
-              style={{
-                padding: '0.6rem 1.1rem',
-                borderRadius: '12px',
-                background: '#0d061c',
-                border: '1px solid #4a21a5',
-                fontSize: '0.78rem',
-                color: '#cbd5e1',
-              }}
-            >
-              <strong style={{ color: '#a066ff', fontSize: '1.05rem' }}>{courses.length}</strong>{' '}
-              Rutas Disponibles
-            </div>
-            <div
-              style={{
-                padding: '0.6rem 1.1rem',
-                borderRadius: '12px',
-                background: '#0d061c',
-                border: '1px solid #4a21a5',
-                fontSize: '0.78rem',
-                color: '#cbd5e1',
-              }}
-            >
-              <strong style={{ color: '#a066ff', fontSize: '1.05rem' }}>{totalLabs}</strong>{' '}
-              Laboratorios Activos
-            </div>
-            {isLoggedIn && (progressCounts.enProgreso > 0 || progressCounts.completados > 0) && (
-              <div
-                style={{
-                  padding: '0.6rem 1.1rem',
-                  borderRadius: '12px',
-                  background: 'rgba(16, 185, 129, 0.12)',
-                  border: '1px solid rgba(16, 185, 129, 0.45)',
-                  fontSize: '0.78rem',
-                  color: '#a7f3d0',
-                }}
-              >
-                <strong style={{ color: '#6ee7b7', fontSize: '1.05rem' }}>
-                  {progressCounts.completados}
-                </strong>{' '}
-                Completados
+      <div className="ac-page-bg">
+        <div className="ac-container">
+          {/* HERO EDITORIAL */}
+          <header className="ac-catalog-hero">
+            <div>
+              <div className="ac-kicker">
+                <GraduationCap size={15} /> CodePulse Academy
               </div>
-            )}
-          </div>
-        </div>
+              <h1 className="ac-hero-title">Cursos de Ingeniería de Software</h1>
+              <p className="ac-hero-sub">
+                Aprende con clases en video, código real paso a paso, laboratorios interactivos y
+                certificados verificables.
+              </p>
+            </div>
 
-        {/* PESTAÑAS DE PROGRESO PERSONAL (PARA USUARIOS AUTENTICADOS) */}
-        {isLoggedIn && (
-          <div
-            style={{
-              display: 'flex',
-              flexWrap: 'wrap',
-              gap: '0.55rem',
-              marginBottom: '1.1rem',
-            }}
-          >
-            {[
-              { id: 'todos', label: `Todos los Cursos (${courses.length})` },
-              { id: 'en_progreso', label: `En Progreso (${progressCounts.enProgreso})` },
-              { id: 'completados', label: `Completados (${progressCounts.completados})` },
-            ].map((tab) => {
-              const active = progressTab === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => setProgressTab(tab.id as any)}
-                  style={{
-                    padding: '0.52rem 1.1rem',
-                    borderRadius: '10px',
-                    border: active ? '1px solid #a066ff' : '1px solid #4a21a5',
-                    background: active ? 'rgba(160, 0, 255, 0.25)' : '#0d061c',
-                    color: active ? '#ffffff' : '#cbd5e1',
-                    fontSize: '0.82rem',
-                    fontWeight: 700,
-                    cursor: 'pointer',
-                    fontFamily: "'Outfit', sans-serif",
-                  }}
+            <div className="ac-stat-strip">
+              <div className="ac-stat-pill">
+                <strong>{courses.length}</strong> cursos
+              </div>
+              <div className="ac-stat-pill">
+                <strong>{totalLabs}</strong> laboratorios
+              </div>
+              {isLoggedIn && progressCounts.completados > 0 && (
+                <div
+                  className="ac-stat-pill"
+                  style={{ borderColor: 'rgba(16, 185, 129, 0.35)', color: '#a7f3d0' }}
                 >
-                  {tab.label}
-                </button>
-              );
-            })}
-          </div>
-        )}
-
-        {/* CONSOLA DE BÚSQUEDA Y FILTROS AVANZADOS */}
-        <div
-          style={{
-            background: '#0d061c',
-            border: '1px solid #4a21a5',
-            borderRadius: '16px',
-            padding: '1.15rem 1.35rem',
-            marginBottom: '1.85rem',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: '0.95rem',
-          }}
-        >
-          <div
-            style={{
-              display: 'flex',
-              flexWrap: 'wrap',
-              gap: '0.75rem',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-            }}
-          >
-            <div style={{ position: 'relative', flex: '1 1 280px', minWidth: 240 }}>
-              <Search
-                size={16}
-                color="#a066ff"
-                style={{
-                  position: 'absolute',
-                  left: 13,
-                  top: '50%',
-                  transform: 'translateY(-50%)',
-                }}
-              />
-              <input
-                type="text"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Buscar curso, tecnología (Docker, SQL, Python), categoría o instructor..."
-                style={{
-                  width: '100%',
-                  background: '#080312',
-                  border: '1px solid #4a21a5',
-                  borderRadius: '12px',
-                  padding: '0.72rem 2.2rem 0.72rem 2.45rem',
-                  color: '#ffffff',
-                  fontSize: '0.87rem',
-                  outline: 'none',
-                  fontFamily: "'Outfit', sans-serif",
-                }}
-              />
-              {search && (
-                <button
-                  type="button"
-                  onClick={() => setSearch('')}
-                  style={{
-                    position: 'absolute',
-                    right: 10,
-                    top: '50%',
-                    transform: 'translateY(-50%)',
-                    background: 'none',
-                    border: 'none',
-                    color: '#94a3b8',
-                    cursor: 'pointer',
-                  }}
-                >
-                  <X size={15} />
-                </button>
+                  <CheckCircle2 size={14} color="#10b981" />
+                  <strong>{progressCounts.completados}</strong> completados
+                </div>
               )}
             </div>
+          </header>
 
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.55rem' }}>
+          {/* BANNER "CONTINÚA DONDE TE QUEDASTE" */}
+          {!loading && continueCourse && (
+            <Link href={`/cursos/${continueCourse.course.slug}`} className="ac-continue-card">
+              <div className="ac-continue-thumb">
+                {continueCourse.course.imagen_portada_url ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={continueCourse.course.imagen_portada_url}
+                    alt={continueCourse.course.titulo}
+                    style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                  />
+                ) : (
+                  <div
+                    style={{
+                      width: '100%',
+                      height: '100%',
+                      background: getEditorialCoverArt(continueCourse.course.categoria),
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}
+                  >
+                    <Play size={28} color="#a78bfa" />
+                  </div>
+                )}
+              </div>
+
+              <div style={{ minWidth: 0 }}>
+                <div
+                  style={{
+                    fontSize: '0.72rem',
+                    fontWeight: 700,
+                    letterSpacing: '0.08em',
+                    textTransform: 'uppercase',
+                    color: '#a78bfa',
+                    marginBottom: '0.3rem',
+                  }}
+                >
+                  Continúa donde te quedaste
+                </div>
+                <div
+                  style={{
+                    fontFamily: "'Outfit', sans-serif",
+                    fontSize: '1.25rem',
+                    fontWeight: 700,
+                    color: '#ffffff',
+                    marginBottom: '0.55rem',
+                  }}
+                >
+                  {continueCourse.course.titulo}
+                </div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', maxWidth: 420 }}>
+                  <div
+                    style={{
+                      flex: 1,
+                      height: 6,
+                      borderRadius: 999,
+                      background: 'rgba(255,255,255,0.08)',
+                      overflow: 'hidden',
+                    }}
+                  >
+                    <div
+                      style={{
+                        height: '100%',
+                        width: `${continueCourse.prog.percent}%`,
+                        background: 'linear-gradient(90deg, #7c3aed, #a78bfa)',
+                        borderRadius: 999,
+                      }}
+                    />
+                  </div>
+                  <span style={{ fontSize: '0.78rem', fontWeight: 700, color: '#e2e8f0' }}>
+                    {continueCourse.prog.percent}%
+                  </span>
+                </div>
+              </div>
+
+              <span className="ac-btn-primary">
+                Reanudar clase <ArrowRight size={15} />
+              </span>
+            </Link>
+          )}
+
+          {/* PESTAÑAS PERSONALES */}
+          {isLoggedIn && (
+            <div className="ac-tabs-bar" style={{ marginBottom: '1.25rem' }}>
+              {[
+                { id: 'todos', label: `Explorar (${courses.length})` },
+                { id: 'en_progreso', label: `En progreso (${progressCounts.enProgreso})` },
+                { id: 'completados', label: `Completados (${progressCounts.completados})` },
+              ].map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => setProgressTab(t.id as any)}
+                  className={`ac-tab-btn ${progressTab === t.id ? 'active' : ''}`}
+                >
+                  {t.label}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {/* BARRA DE BÚSQUEDA Y FILTROS LIMPIA */}
+          <div className="ac-filter-shell">
+            <div
+              style={{
+                display: 'flex',
+                flexWrap: 'wrap',
+                gap: '0.7rem',
+                alignItems: 'center',
+              }}
+            >
+              <div style={{ position: 'relative', flex: '1 1 280px' }}>
+                <Search
+                  size={16}
+                  color="#64748b"
+                  style={{
+                    position: 'absolute',
+                    left: 13,
+                    top: '50%',
+                    transform: 'translateY(-50%)',
+                  }}
+                />
+                <input
+                  type="text"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="Buscar cursos, tecnologías (React, Python, Docker) o instructores..."
+                  className="ac-search-input"
+                />
+                {search && (
+                  <button
+                    type="button"
+                    onClick={() => setSearch('')}
+                    style={{
+                      position: 'absolute',
+                      right: 10,
+                      top: '50%',
+                      transform: 'translateY(-50%)',
+                      background: 'none',
+                      border: 'none',
+                      color: '#64748b',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    <X size={15} />
+                  </button>
+                )}
+              </div>
+
               <select
                 aria-label="Filtrar por nivel"
                 value={selectedLevel}
                 onChange={(e) => setSelectedLevel(e.target.value)}
-                style={{
-                  background: '#080312',
-                  border: '1px solid #4a21a5',
-                  borderRadius: '12px',
-                  padding: '0.65rem 0.95rem',
-                  color: '#ffffff',
-                  fontSize: '0.82rem',
-                  fontWeight: 600,
-                  cursor: 'pointer',
-                  fontFamily: "'Outfit', sans-serif",
-                  outline: 'none',
-                }}
+                className="ac-select"
               >
-                <option value="Todos" style={{ background: '#0d061c' }}>
-                  Nivel: Todos
-                </option>
-                <option value="principiante" style={{ background: '#0d061c' }}>
-                  Principiante
-                </option>
-                <option value="intermedio" style={{ background: '#0d061c' }}>
-                  Intermedio
-                </option>
-                <option value="avanzado" style={{ background: '#0d061c' }}>
-                  Avanzado
-                </option>
+                <option value="Todos">Todos los niveles</option>
+                <option value="principiante">Principiante</option>
+                <option value="intermedio">Intermedio</option>
+                <option value="avanzado">Avanzado</option>
               </select>
 
               <select
-                aria-label="Filtrar por modalidad"
+                aria-label="Filtrar por formato"
                 value={featureFilter}
                 onChange={(e) => setFeatureFilter(e.target.value as any)}
-                style={{
-                  background: '#080312',
-                  border: '1px solid #4a21a5',
-                  borderRadius: '12px',
-                  padding: '0.65rem 0.95rem',
-                  color: '#ffffff',
-                  fontSize: '0.82rem',
-                  fontWeight: 600,
-                  cursor: 'pointer',
-                  fontFamily: "'Outfit', sans-serif",
-                  outline: 'none',
-                }}
+                className="ac-select"
               >
-                <option value="todos" style={{ background: '#0d061c' }}>
-                  Formato: Todos
-                </option>
-                <option value="con_labs" style={{ background: '#0d061c' }}>
-                  Con Laboratorios Prácticos
-                </option>
-                <option value="con_examen" style={{ background: '#0d061c' }}>
-                  Con Examen Final
-                </option>
-                <option value="certificado" style={{ background: '#0d061c' }}>
-                  Con Certificado CodePulse
-                </option>
-                <option value="destacados" style={{ background: '#0d061c' }}>
-                  Cursos Destacados ⭐
-                </option>
+                <option value="todos">Todos los formatos</option>
+                <option value="con_labs">Con Laboratorios</option>
+                <option value="con_examen">Con Examen</option>
+                <option value="certificado">Con Certificado</option>
+                <option value="destacados">Destacados</option>
               </select>
 
               <select
                 aria-label="Ordenar catálogo"
                 value={sortBy}
                 onChange={(e) => setSortBy(e.target.value as any)}
-                style={{
-                  background: '#080312',
-                  border: '1px solid #4a21a5',
-                  borderRadius: '12px',
-                  padding: '0.65rem 0.95rem',
-                  color: '#ffffff',
-                  fontSize: '0.82rem',
-                  fontWeight: 600,
-                  cursor: 'pointer',
-                  fontFamily: "'Outfit', sans-serif",
-                  outline: 'none',
-                }}
+                className="ac-select"
               >
-                <option value="destacados" style={{ background: '#0d061c' }}>
-                  Orden: Recomendados
-                </option>
-                <option value="calificacion" style={{ background: '#0d061c' }}>
-                  Orden: Mejor Valorados
-                </option>
-                <option value="titulo" style={{ background: '#0d061c' }}>
-                  Orden: Alfabético (A–Z)
-                </option>
-                <option value="puntos" style={{ background: '#0d061c' }}>
-                  Orden: Mayor XP
-                </option>
-                <option value="duracion" style={{ background: '#0d061c' }}>
-                  Orden: Duración
-                </option>
+                <option value="destacados">Recomendados</option>
+                <option value="calificacion">Mejor valorados</option>
+                <option value="titulo">Alfabético (A–Z)</option>
+                <option value="puntos">Mayor XP</option>
+                <option value="duracion">Mayor duración</option>
               </select>
             </div>
-          </div>
 
-          <div
-            style={{
-              display: 'flex',
-              flexWrap: 'wrap',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: '0.6rem',
-            }}
-          >
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.45rem', alignItems: 'center' }}>
-              <span
-                style={{
-                  fontSize: '0.73rem',
-                  color: '#a066ff',
-                  fontWeight: 700,
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '0.3rem',
-                  marginRight: '0.2rem',
-                  textTransform: 'uppercase',
-                  letterSpacing: '0.05em',
-                }}
-              >
-                <SlidersHorizontal size={13} /> Área:
-              </span>
-              {categoriesWithCount.map((cat) => {
-                const active = selectedCategory === cat.name;
-                return (
+            <div
+              style={{
+                display: 'flex',
+                flexWrap: 'wrap',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: '0.5rem',
+              }}
+            >
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.45rem' }}>
+                {categoriesWithCount.map((cat) => (
                   <button
                     key={cat.name}
                     type="button"
                     onClick={() => setSelectedCategory(cat.name)}
-                    style={{
-                      padding: '0.42rem 0.95rem',
-                      borderRadius: '999px',
-                      border: active ? '1px solid #a066ff' : '1px solid #4a21a5',
-                      background: active ? '#a000ff' : '#0d061c',
-                      color: active ? '#ffffff' : '#cbd5e1',
-                      fontSize: '0.78rem',
-                      fontWeight: 700,
-                      cursor: 'pointer',
-                      boxShadow: active ? '0 2px 14px rgba(160, 0, 255, 0.45)' : 'none',
-                      transition: 'all 0.2s ease',
-                      fontFamily: "'Outfit', sans-serif",
-                    }}
+                    className={`ac-cat-pill ${selectedCategory === cat.name ? 'active' : ''}`}
                   >
-                    {cat.name} ({cat.count})
+                    {cat.name}{' '}
+                    <span style={{ opacity: 0.65, fontWeight: 500 }}>{cat.count}</span>
                   </button>
-                );
-              })}
+                ))}
+              </div>
+
+              {hasFilters && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearch('');
+                    setSelectedCategory('Todos');
+                    setSelectedLevel('Todos');
+                    setFeatureFilter('todos');
+                    setProgressTab('todos');
+                  }}
+                  style={{
+                    background: 'none',
+                    border: 'none',
+                    color: '#a78bfa',
+                    fontSize: '0.8rem',
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                  }}
+                >
+                  Limpiar filtros ({filtered.length})
+                </button>
+              )}
             </div>
+          </div>
 
-            {hasFilters && (
-              <button
-                type="button"
-                onClick={() => {
-                  setSearch('');
-                  setSelectedCategory('Todos');
-                  setSelectedLevel('Todos');
-                  setFeatureFilter('todos');
-                  setProgressTab('todos');
-                }}
-                style={{
-                  background: 'none',
-                  border: 'none',
-                  color: '#a066ff',
-                  fontSize: '0.8rem',
-                  fontWeight: 700,
-                  cursor: 'pointer',
-                  textDecoration: 'underline',
-                  fontFamily: "'Outfit', sans-serif",
-                }}
-              >
-                Restablecer filtros ({filtered.length} encontrados)
+          {/* SKELETON LOADERS / ERROR / EMPTY / EDITORIAL GRID */}
+          {loading ? (
+            <div className="ac-course-grid">
+              {Array.from({ length: 6 }).map((_, i) => (
+                <div
+                  key={i}
+                  style={{
+                    background: 'var(--ac-surface)',
+                    border: '1px solid var(--ac-border)',
+                    borderRadius: '16px',
+                    overflow: 'hidden',
+                  }}
+                >
+                  <div className="ac-skeleton" style={{ aspectRatio: '16/9', borderRadius: 0 }} />
+                  <div style={{ padding: '1.2rem', display: 'flex', flexDirection: 'column', gap: '0.7rem' }}>
+                    <div className="ac-skeleton" style={{ height: 12, width: '38%' }} />
+                    <div className="ac-skeleton" style={{ height: 22, width: '88%' }} />
+                    <div className="ac-skeleton" style={{ height: 14, width: '100%' }} />
+                    <div className="ac-skeleton" style={{ height: 14, width: '70%' }} />
+                    <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '0.5rem' }}>
+                      <div className="ac-skeleton" style={{ height: 14, width: '35%' }} />
+                      <div className="ac-skeleton" style={{ height: 14, width: '25%' }} />
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : loadError ? (
+            <div
+              style={{
+                background: 'var(--ac-surface)',
+                border: '1px solid rgba(239, 68, 68, 0.3)',
+                borderRadius: '18px',
+                padding: '3rem 2rem',
+                textAlign: 'center',
+              }}
+            >
+              <AlertTriangle size={34} color="#f87171" style={{ marginBottom: '0.65rem' }} />
+              <h3 style={{ fontFamily: "'Outfit', sans-serif", fontSize: '1.35rem', margin: '0 0 0.45rem' }}>
+                No pudimos cargar los cursos
+              </h3>
+              <p style={{ color: '#94a3b8', maxWidth: 440, margin: '0 auto 1.25rem', fontSize: '0.9rem' }}>
+                {loadError}
+              </p>
+              <button type="button" onClick={loadCatalog} className="ac-btn-primary">
+                <RefreshCw size={15} /> Reintentar
               </button>
-            )}
-          </div>
-        </div>
+            </div>
+          ) : filtered.length === 0 ? (
+            <div
+              style={{
+                background: 'var(--ac-surface)',
+                border: '1px solid var(--ac-border)',
+                borderRadius: '18px',
+                padding: '3.5rem 2rem',
+                textAlign: 'center',
+              }}
+            >
+              <Sparkles size={30} color="#a78bfa" style={{ marginBottom: '0.65rem' }} />
+              <h3 style={{ fontFamily: "'Outfit', sans-serif", fontSize: '1.4rem', margin: '0 0 0.45rem' }}>
+                {courses.length === 0
+                  ? 'Próximamente nuevos cursos disponibles'
+                  : 'No hay cursos que coincidan con tu búsqueda'}
+              </h3>
+              <p style={{ color: '#94a3b8', maxWidth: 460, margin: '0 auto 1.25rem', fontSize: '0.9rem' }}>
+                {courses.length === 0
+                  ? 'Publica tu primer curso desde el CMS Studio para que aparezca aquí.'
+                  : 'Prueba limpiando los filtros o buscando otra tecnología.'}
+              </p>
+              {hasFilters && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearch('');
+                    setSelectedCategory('Todos');
+                    setSelectedLevel('Todos');
+                    setFeatureFilter('todos');
+                    setProgressTab('todos');
+                  }}
+                  className="ac-btn-ghost"
+                >
+                  Ver todos los cursos
+                </button>
+              )}
+            </div>
+          ) : (
+            <>
+              <section className="ac-course-grid">
+                {displayedCourses.map((course) => {
+                  const gov = resolveCourseGovernance(course);
+                  const prog = getCourseProgress(course);
+                  const isComingSoon = gov.estado_curso === 'proximamente';
+                  const isClosed = !gov.inscripciones_abiertas && !prog.enrolled;
+                  const rating = Number(course.promedio_calificacion || 0);
+                  const totalReviews = Number(course.total_resenas || 0);
 
-        {/* ESTADOS: CARGA / ERROR / VACÍO / GRILLA */}
-        {loading ? (
-          <div style={{ padding: '4rem 0', textAlign: 'center', color: '#c084fc' }}>
-            <Loader2 size={28} style={{ marginBottom: '0.5rem' }} />
-            <div>Cargando catálogo académico...</div>
-          </div>
-        ) : loadError ? (
-          <div
-            style={{
-              background: 'rgba(24, 9, 28, 0.85)',
-              border: '1px solid rgba(239, 68, 68, 0.45)',
-              borderRadius: '18px',
-              padding: '3rem 2rem',
-              textAlign: 'center',
-            }}
-          >
-            <AlertTriangle size={34} color="#f87171" style={{ marginBottom: '0.65rem' }} />
-            <h3 style={{ fontFamily: "'Outfit', sans-serif", fontSize: '1.45rem', margin: '0 0 0.45rem' }}>
-              No pudimos cargar el catálogo de cursos
-            </h3>
-            <p style={{ color: '#cbd5e1', maxWidth: 480, margin: '0 auto 1.25rem', fontSize: '0.9rem' }}>
-              {loadError}
-            </p>
-            <button
-              type="button"
-              onClick={loadCatalog}
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '0.45rem',
-                padding: '0.68rem 1.3rem',
-                borderRadius: '10px',
-                border: 'none',
-                background: '#a000ff',
-                color: '#ffffff',
-                fontWeight: 700,
-                cursor: 'pointer',
-              }}
-            >
-              <RefreshCw size={15} /> Reintentar
-            </button>
-          </div>
-        ) : filtered.length === 0 ? (
-          <div
-            style={{
-              background: 'rgba(14, 8, 26, 0.8)',
-              border: '1px solid rgba(168, 85, 247, 0.25)',
-              borderRadius: '18px',
-              padding: '3.2rem 2rem',
-              textAlign: 'center',
-            }}
-          >
-            <Sparkles size={32} color="#c084fc" style={{ marginBottom: '0.6rem' }} />
-            <h3
-              style={{
-                fontFamily: "'Outfit', sans-serif",
-                fontSize: '1.55rem',
-                margin: '0 0 0.5rem 0',
-              }}
-            >
-              {courses.length === 0
-                ? 'Próximamente nuevas rutas disponibles'
-                : 'No encontramos cursos con esos filtros'}
-            </h3>
-            <p style={{ color: '#94a3b8', maxWidth: 500, margin: '0 auto 1.25rem' }}>
-              {courses.length === 0
-                ? 'Los cursos activados desde el panel de gobernanza CMS aparecerán aquí automáticamente.'
-                : 'Prueba limpiando los filtros de progreso, nivel, formato o búsqueda.'}
-            </p>
-            {hasFilters && (
-              <button
-                type="button"
-                onClick={() => {
-                  setSearch('');
-                  setSelectedCategory('Todos');
-                  setSelectedLevel('Todos');
-                  setFeatureFilter('todos');
-                  setProgressTab('todos');
-                }}
-                style={{
-                  padding: '0.65rem 1.25rem',
-                  borderRadius: '9px',
-                  border: '1px solid rgba(168,85,247,0.5)',
-                  background: 'rgba(147,51,234,0.22)',
-                  color: '#ffffff',
-                  fontWeight: 700,
-                  cursor: 'pointer',
-                }}
-              >
-                Ver todos los cursos
-              </button>
-            )}
-          </div>
-        ) : (
-          <>
-            <section
-              style={{
-                display: 'grid',
-                gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))',
-                gap: '1.4rem',
-              }}
-            >
-              {displayedCourses.map((course, idx) => {
-                const gov = resolveCourseGovernance(course);
-                const prog = getCourseProgress(course);
-                const isComingSoon = gov.estado_curso === 'proximamente';
-                const isClosed = !gov.inscripciones_abiertas && !prog.enrolled;
-                const rating = Number(course.promedio_calificacion || 0);
-                const totalReviews = Number(course.total_resenas || 0);
-                const totalEnrolled = Number(course.total_inscritos || 0);
+                  // Máximo 1 insignia discreta en la portada para mantener diseño limpio
+                  const singleBadge = prog.completed
+                    ? { text: 'Completado', bg: 'rgba(16, 185, 129, 0.9)', color: '#052e16' }
+                    : isComingSoon
+                      ? { text: 'Próximamente', bg: 'rgba(14, 116, 144, 0.9)', color: '#ecfeff' }
+                      : isClosed
+                        ? { text: 'Cupo cerrado', bg: 'rgba(127, 29, 29, 0.92)', color: '#fecaca' }
+                        : gov.destacado
+                          ? { text: 'Destacado', bg: 'rgba(245, 158, 11, 0.92)', color: '#1c1917' }
+                          : null;
 
-                return (
-                  <Link
-                    key={course.id || course.slug}
-                    href={`/cursos/${course.slug}`}
-                    style={{
-                      textDecoration: 'none',
-                      color: 'inherit',
-                      background: '#0d061c',
-                      border: `1px solid ${
-                        prog.completed
-                          ? '#10b981'
-                          : gov.destacado
-                            ? '#fbbf24'
-                            : isComingSoon
-                              ? '#22d3ee'
-                              : '#4a21a5'
-                      }`,
-                      borderRadius: '16px',
-                      overflow: 'hidden',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      justifyContent: 'space-between',
-                      boxShadow: '0 12px 32px rgba(0, 0, 0, 0.55)',
-                      transition: 'transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease',
-                    }}
-                  >
-                    <div>
-                      {/* PORTADA VISUAL */}
-                      <div
-                        style={{
-                          position: 'relative',
-                          height: 168,
-                          background: '#080312',
-                          borderBottom: '1px solid #4a21a5',
-                          overflow: 'hidden',
-                        }}
-                      >
+                  return (
+                    <Link
+                      key={course.id || course.slug}
+                      href={`/cursos/${course.slug}`}
+                      className="ac-course-card"
+                    >
+                      {/* Portada limpia 16:9 */}
+                      <div className="ac-card-media">
                         {course.imagen_portada_url ? (
                           // eslint-disable-next-line @next/next/no-img-element
                           <img
@@ -818,499 +690,218 @@ export default function CursosPage() {
                             onError={(e) => {
                               (e.currentTarget as HTMLElement).style.display = 'none';
                             }}
-                            style={{
-                              width: '100%',
-                              height: '100%',
-                              objectFit: 'cover',
-                            }}
                           />
                         ) : (
                           <div
                             style={{
                               position: 'absolute',
                               inset: 0,
-                              background: getCatalogCoverGradient(course.categoria, gov.color_acento),
+                              background: getEditorialCoverArt(course.categoria, gov.color_acento),
+                              display: 'flex',
+                              flexDirection: 'column',
+                              justifyContent: 'flex-end',
+                              padding: '1.15rem',
                             }}
-                          />
-                        )}
-
-                        <div
-                          style={{
-                            position: 'absolute',
-                            inset: 0,
-                            background:
-                              'linear-gradient(180deg, rgba(0,0,0,0.1) 0%, rgba(13,6,28,0.88) 100%)',
-                          }}
-                        />
-
-                        {/* Insignias superiores */}
-                        <div
-                          style={{
-                            position: 'absolute',
-                            top: 12,
-                            left: 12,
-                            right: 12,
-                            display: 'flex',
-                            justifyContent: 'space-between',
-                            alignItems: 'center',
-                            gap: '0.45rem',
-                          }}
-                        >
-                          <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap' }}>
+                          >
                             <span
                               style={{
-                                fontSize: '0.68rem',
-                                fontWeight: 800,
-                                padding: '0.2rem 0.55rem',
-                                borderRadius: '999px',
-                                background: 'rgba(0, 0, 0, 0.75)',
-                                border: '1px solid #4a21a5',
-                                color: '#ffffff',
-                                letterSpacing: '0.08em',
                                 fontFamily: "'Outfit', sans-serif",
-                              }}
-                            >
-                              TRACK {String(idx + 1).padStart(2, '0')}
-                            </span>
-
-                            {prog.completed && (
-                              <span
-                                style={{
-                                  display: 'inline-flex',
-                                  alignItems: 'center',
-                                  gap: '0.25rem',
-                                  fontSize: '0.68rem',
-                                  fontWeight: 800,
-                                  padding: '0.2rem 0.55rem',
-                                  borderRadius: '999px',
-                                  background: 'rgba(16, 185, 129, 0.25)',
-                                  border: '1px solid #10b981',
-                                  color: '#6ee7b7',
-                                  fontFamily: "'Outfit', sans-serif",
-                                }}
-                              >
-                                <CheckCircle2 size={11} /> COMPLETADO
-                              </span>
-                            )}
-
-                            {gov.destacado && !prog.completed && (
-                              <span
-                                style={{
-                                  display: 'inline-flex',
-                                  alignItems: 'center',
-                                  gap: '0.25rem',
-                                  fontSize: '0.68rem',
-                                  fontWeight: 800,
-                                  padding: '0.2rem 0.55rem',
-                                  borderRadius: '999px',
-                                  background: 'rgba(245, 158, 11, 0.25)',
-                                  border: '1px solid rgba(251, 191, 36, 0.55)',
-                                  color: '#fde68a',
-                                  fontFamily: "'Outfit', sans-serif",
-                                }}
-                              >
-                                <Star size={11} fill="#fbbf24" /> DESTACADO
-                              </span>
-                            )}
-
-                            {isComingSoon && (
-                              <span
-                                style={{
-                                  fontSize: '0.68rem',
-                                  fontWeight: 800,
-                                  padding: '0.2rem 0.55rem',
-                                  borderRadius: '999px',
-                                  background: 'rgba(8, 145, 178, 0.28)',
-                                  border: '1px solid #22d3ee',
-                                  color: '#67e8f9',
-                                  fontFamily: "'Outfit', sans-serif",
-                                }}
-                              >
-                                PRÓXIMAMENTE
-                              </span>
-                            )}
-
-                            {gov.requiere_codigo_acceso && (
-                              <span
-                                title="Requiere código PIN de cohorte"
-                                style={{
-                                  display: 'inline-flex',
-                                  alignItems: 'center',
-                                  gap: '0.2rem',
-                                  fontSize: '0.66rem',
-                                  fontWeight: 800,
-                                  padding: '0.2rem 0.5rem',
-                                  borderRadius: '999px',
-                                  background: 'rgba(15, 23, 42, 0.8)',
-                                  border: '1px solid rgba(168, 85, 247, 0.5)',
-                                  color: '#e9d5ff',
-                                }}
-                              >
-                                <KeyRound size={10} /> PIN
-                              </span>
-                            )}
-                          </div>
-
-                          <span
-                            style={{
-                              fontSize: '0.68rem',
-                              fontWeight: 800,
-                              padding: '0.24rem 0.65rem',
-                              borderRadius: '8px',
-                              background: 'rgba(160, 102, 255, 0.16)',
-                              border: '1px solid #4a21a5',
-                              color: '#a066ff',
-                              textTransform: 'uppercase',
-                              fontFamily: "'Outfit', sans-serif",
-                              letterSpacing: '0.05em',
-                            }}
-                          >
-                            {course.nivel || 'intermedio'}
-                          </span>
-                        </div>
-
-                        {/* Categoría y Duración */}
-                        <div
-                          style={{
-                            position: 'absolute',
-                            bottom: 11,
-                            left: 14,
-                            right: 14,
-                            display: 'flex',
-                            justifyContent: 'space-between',
-                            alignItems: 'center',
-                          }}
-                        >
-                          <span
-                            style={{
-                              fontSize: '0.74rem',
-                              color: '#a066ff',
-                              fontWeight: 800,
-                              textTransform: 'uppercase',
-                              letterSpacing: '0.05em',
-                              fontFamily: "'Outfit', sans-serif",
-                            }}
-                          >
-                            {course.categoria || 'Desarrollo de Software'}
-                          </span>
-                          <span
-                            style={{
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              gap: '0.3rem',
-                              fontSize: '0.73rem',
-                              color: '#cbd5e1',
-                              fontFamily: "'Outfit', sans-serif",
-                            }}
-                          >
-                            <Clock size={12} color="#a066ff" />
-                            {formatCatalogDuration(
-                              course.duracion_total_minutos,
-                              gov.horas_curriculares
-                            )}
-                          </span>
-                        </div>
-                      </div>
-
-                      {/* CONTENIDO DE LA TARJETA */}
-                      <div style={{ padding: '1.25rem 1.35rem 1rem' }}>
-                        <h3
-                          style={{
-                            fontFamily: "'Outfit', sans-serif",
-                            fontSize: '1.35rem',
-                            fontWeight: 800,
-                            margin: '0 0 0.45rem',
-                            color: '#ffffff',
-                            lineHeight: 1.25,
-                          }}
-                        >
-                          {course.titulo}
-                        </h3>
-
-                        <p
-                          style={{
-                            color: '#cbd5e1',
-                            fontSize: '0.86rem',
-                            lineHeight: 1.58,
-                            margin: '0 0 0.85rem',
-                            display: '-webkit-box',
-                            WebkitLineClamp: 3,
-                            WebkitBoxOrient: 'vertical',
-                            overflow: 'hidden',
-                          }}
-                        >
-                          {course.descripcion}
-                        </p>
-
-                        {/* Barra de progreso si el alumno ya está inscrito */}
-                        {prog.enrolled && (
-                          <div
-                            style={{
-                              marginBottom: '0.9rem',
-                              padding: '0.6rem 0.75rem',
-                              borderRadius: '10px',
-                              background: 'rgba(160, 102, 255, 0.08)',
-                              border: '1px solid rgba(160, 102, 255, 0.35)',
-                            }}
-                          >
-                            <div
-                              style={{
-                                display: 'flex',
-                                justifyContent: 'space-between',
                                 fontSize: '0.72rem',
-                                color: '#e2e8f0',
-                                marginBottom: '0.3rem',
                                 fontWeight: 700,
+                                letterSpacing: '0.1em',
+                                textTransform: 'uppercase',
+                                color: 'rgba(255,255,255,0.55)',
                               }}
                             >
-                              <span>Tu progreso</span>
-                              <span style={{ color: prog.completed ? '#6ee7b7' : '#c084fc' }}>
-                                {prog.percent}%
-                              </span>
-                            </div>
-                            <div
-                              style={{
-                                height: 6,
-                                borderRadius: 999,
-                                background: 'rgba(255,255,255,0.08)',
-                                overflow: 'hidden',
-                              }}
-                            >
-                              <div
-                                style={{
-                                  height: '100%',
-                                  width: `${prog.percent}%`,
-                                  background: prog.completed
-                                    ? 'linear-gradient(90deg, #10b981, #34d399)'
-                                    : 'linear-gradient(90deg, #7928ca, #a000ff)',
-                                }}
-                              />
-                            </div>
+                              {course.categoria || 'Ingeniería'}
+                            </span>
                           </div>
                         )}
 
-                        {gov.etiquetas.length > 0 && (
+                        {singleBadge && (
+                          <span
+                            style={{
+                              position: 'absolute',
+                              top: 12,
+                              left: 12,
+                              padding: '0.24rem 0.65rem',
+                              borderRadius: '999px',
+                              background: singleBadge.bg,
+                              color: singleBadge.color,
+                              fontSize: '0.68rem',
+                              fontWeight: 700,
+                              letterSpacing: '0.03em',
+                              backdropFilter: 'blur(6px)',
+                            }}
+                          >
+                            {singleBadge.text}
+                          </span>
+                        )}
+
+                        <span
+                          style={{
+                            position: 'absolute',
+                            bottom: 10,
+                            right: 10,
+                            padding: '0.2rem 0.55rem',
+                            borderRadius: '7px',
+                            background: 'rgba(7, 8, 13, 0.82)',
+                            border: '1px solid rgba(255,255,255,0.1)',
+                            color: '#e2e8f0',
+                            fontSize: '0.7rem',
+                            fontWeight: 600,
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '0.28rem',
+                          }}
+                        >
+                          <Clock size={11} />
+                          {formatCatalogDuration(course.duracion_total_minutos, gov.horas_curriculares)}
+                        </span>
+                      </div>
+
+                      {/* Cuerpo editorial limpio */}
+                      <div className="ac-card-body">
+                        <div>
                           <div
                             style={{
                               display: 'flex',
-                              flexWrap: 'wrap',
-                              gap: '0.35rem',
-                              marginBottom: '0.9rem',
-                            }}
-                          >
-                            {gov.etiquetas.slice(0, 4).map((t, idx2) => (
-                              <span
-                                key={idx2}
-                                style={{
-                                  fontSize: '0.68rem',
-                                  padding: '0.15rem 0.52rem',
-                                  borderRadius: '999px',
-                                  background: 'rgba(160, 102, 255, 0.12)',
-                                  border: '1px solid #4a21a5',
-                                  color: '#a066ff',
-                                  fontWeight: 600,
-                                  fontFamily: "'Outfit', sans-serif",
-                                }}
-                              >
-                                {t}
-                              </span>
-                            ))}
-                          </div>
-                        )}
-
-                        {/* Instructor + Rating + Certificado */}
-                        <div
-                          style={{
-                            display: 'flex',
-                            justifyContent: 'space-between',
-                            alignItems: 'center',
-                            flexWrap: 'wrap',
-                            gap: '0.5rem',
-                            fontSize: '0.75rem',
-                            color: '#cbd5e1',
-                            marginBottom: '0.85rem',
-                            fontFamily: "'Outfit', sans-serif",
-                          }}
-                        >
-                          <span
-                            style={{
-                              display: 'inline-flex',
                               alignItems: 'center',
-                              gap: '0.35rem',
-                              color: '#94a3b8',
+                              justifyContent: 'space-between',
+                              gap: '0.5rem',
+                              fontSize: '0.73rem',
+                              color: '#a78bfa',
+                              fontWeight: 600,
                             }}
                           >
-                            <User size={13} color="#a066ff" />
-                            {gov.instructor_nombre}
-                          </span>
-
-                          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.65rem' }}>
-                            {totalReviews > 0 && (
-                              <span
-                                style={{
-                                  display: 'inline-flex',
-                                  alignItems: 'center',
-                                  gap: '0.22rem',
-                                  color: '#fde68a',
-                                  fontWeight: 700,
-                                  fontSize: '0.72rem',
-                                }}
-                              >
-                                <Star size={12} fill="#fbbf24" color="#fbbf24" />
-                                {rating.toFixed(1)} ({totalReviews})
-                              </span>
-                            )}
-                            {gov.otorga_certificado && (
-                              <span
-                                style={{
-                                  display: 'inline-flex',
-                                  alignItems: 'center',
-                                  gap: '0.28rem',
-                                  color: '#6ee7b7',
-                                  fontWeight: 700,
-                                  fontSize: '0.71rem',
-                                }}
-                              >
-                                <Award size={13} /> Certificado
-                              </span>
-                            )}
+                            <span>{course.categoria || 'Desarrollo de Software'}</span>
+                            <span style={{ color: '#64748b', textTransform: 'capitalize' }}>
+                              {course.nivel || 'intermedio'}
+                            </span>
                           </div>
+
+                          <h3 className="ac-card-title">{course.titulo}</h3>
+                          <p className="ac-card-desc">{course.descripcion}</p>
                         </div>
 
-                        {/* Métricas de Contenido */}
-                        <div
-                          style={{
-                            display: 'flex',
-                            flexWrap: 'wrap',
-                            gap: '0.8rem',
-                            paddingTop: '0.75rem',
-                            borderTop: '1px solid rgba(74, 33, 165, 0.35)',
-                            fontSize: '0.76rem',
-                            color: '#cbd5e1',
-                            fontFamily: "'Outfit', sans-serif",
-                          }}
-                        >
-                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}>
-                            <Layers size={13} color="#a066ff" /> {course.total_modulos ?? 0} módulos
-                          </span>
-                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}>
-                            <BookOpen size={13} color="#a066ff" /> {course.total_lecciones ?? 0}{' '}
-                            unidades
-                          </span>
-                          {Number(course.total_laboratorios || 0) > 0 && (
-                            <span
-                              style={{
-                                display: 'inline-flex',
-                                alignItems: 'center',
-                                gap: '0.3rem',
-                                color: '#67e8f9',
-                              }}
-                            >
-                              <FlaskConical size={13} /> {course.total_laboratorios} labs
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+                          {/* Instructor con avatar */}
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem' }}>
+                            <span className="ac-avatar">{getInitials(gov.instructor_nombre)}</span>
+                            <span style={{ fontSize: '0.8rem', color: '#cbd5e1', fontWeight: 500 }}>
+                              {gov.instructor_nombre}
                             </span>
+                          </div>
+
+                          {/* Progreso discreto si ya está inscrito */}
+                          {prog.enrolled && (
+                            <div>
+                              <div
+                                style={{
+                                  display: 'flex',
+                                  justifyContent: 'space-between',
+                                  fontSize: '0.72rem',
+                                  color: prog.completed ? '#34d399' : '#cbd5e1',
+                                  fontWeight: 600,
+                                  marginBottom: '0.3rem',
+                                }}
+                              >
+                                <span>{prog.completed ? 'Curso completado' : 'En progreso'}</span>
+                                <span>{prog.percent}%</span>
+                              </div>
+                              <div
+                                style={{
+                                  height: 5,
+                                  borderRadius: 999,
+                                  background: 'rgba(255,255,255,0.07)',
+                                  overflow: 'hidden',
+                                }}
+                              >
+                                <div
+                                  style={{
+                                    height: '100%',
+                                    width: `${prog.percent}%`,
+                                    background: prog.completed ? '#10b981' : '#8b5cf6',
+                                    borderRadius: 999,
+                                  }}
+                                />
+                              </div>
+                            </div>
                           )}
-                          {totalEnrolled > 0 && (
-                            <span
-                              style={{
-                                display: 'inline-flex',
-                                alignItems: 'center',
-                                gap: '0.28rem',
-                                color: '#94a3b8',
-                              }}
-                            >
-                              <Users size={12} /> {totalEnrolled}
-                            </span>
-                          )}
+
+                          {/* Fila de metadata limpia */}
+                          <div className="ac-card-meta-row">
+                            <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.65rem' }}>
+                              {totalReviews > 0 ? (
+                                <span
+                                  style={{
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    gap: '0.22rem',
+                                    color: '#fbbf24',
+                                    fontWeight: 600,
+                                  }}
+                                >
+                                  <Star size={12} fill="#fbbf24" color="#fbbf24" />
+                                  {rating.toFixed(1)}
+                                  <span style={{ color: '#64748b', fontWeight: 400 }}>
+                                    ({totalReviews})
+                                  </span>
+                                </span>
+                              ) : (
+                                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.28rem' }}>
+                                  <BookOpen size={12} /> {course.total_lecciones ?? 0} clases
+                                </span>
+                              )}
+
+                              {Number(course.total_laboratorios || 0) > 0 && (
+                                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.25rem' }}>
+                                  <FlaskConical size={12} color="#38bdf8" />
+                                  {course.total_laboratorios} labs
+                                </span>
+                              )}
+                            </div>
+
+                            {gov.otorga_certificado ? (
+                              <span
+                                style={{
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: '0.25rem',
+                                  color: '#94a3b8',
+                                  fontWeight: 500,
+                                }}
+                              >
+                                <Award size={13} color="#10b981" /> Certificado
+                              </span>
+                            ) : isClosed ? (
+                              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.25rem', color: '#f87171' }}>
+                                <Lock size={12} /> Cerrado
+                              </span>
+                            ) : null}
+                          </div>
                         </div>
                       </div>
-                    </div>
+                    </Link>
+                  );
+                })}
+              </section>
 
-                    {/* CTA INFERIOR */}
-                    <div
-                      style={{
-                        padding: '0.95rem 1.35rem',
-                        background: isComingSoon
-                          ? 'rgba(8, 145, 178, 0.16)'
-                          : isClosed
-                            ? 'rgba(239, 68, 68, 0.16)'
-                            : prog.completed
-                              ? 'rgba(16, 185, 129, 0.22)'
-                              : '#a000ff',
-                        borderTop: '1px solid #4a21a5',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        color: isComingSoon
-                          ? '#67e8f9'
-                          : isClosed
-                            ? '#fca5a5'
-                            : prog.completed
-                              ? '#6ee7b7'
-                              : '#ffffff',
-                        fontSize: '0.82rem',
-                        fontWeight: 800,
-                        letterSpacing: '0.06em',
-                        fontFamily: "'Outfit', sans-serif",
-                        boxShadow:
-                          !isComingSoon && !isClosed && !prog.completed
-                            ? '0 4px 18px rgba(160, 0, 255, 0.35)'
-                            : 'none',
-                      }}
-                    >
-                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.45rem' }}>
-                        {isComingSoon ? (
-                          <>
-                            <Clock size={15} /> PRÓXIMAMENTE • VER TEMARIO
-                          </>
-                        ) : isClosed ? (
-                          <>
-                            <Lock size={15} /> CUPO CERRADO • VER DETALLES
-                          </>
-                        ) : prog.completed ? (
-                          <>
-                            <Award size={15} /> COMPLETADO • REPASAR / CERTIFICADO
-                          </>
-                        ) : prog.enrolled ? (
-                          <>
-                            <Play size={15} /> CONTINUAR CURSO ({prog.percent}%)
-                          </>
-                        ) : (
-                          <>
-                            <BookOpen size={15} /> VER CURSO E INSCRIBIRSE
-                          </>
-                        )}
-                      </span>
-                      <ArrowUpRight size={16} />
-                    </div>
-                  </Link>
-                );
-              })}
-            </section>
-
-            {/* PAGINACIÓN */}
-            {hasMore && (
-              <div style={{ textAlign: 'center', marginTop: '2.25rem' }}>
-                <button
-                  type="button"
-                  onClick={() => setVisibleCount((prev) => prev + PAGE_SIZE)}
-                  style={{
-                    padding: '0.78rem 1.8rem',
-                    borderRadius: '12px',
-                    border: '1px solid #a066ff',
-                    background: 'rgba(160, 0, 255, 0.16)',
-                    color: '#ffffff',
-                    fontWeight: 700,
-                    fontSize: '0.88rem',
-                    cursor: 'pointer',
-                    fontFamily: "'Outfit', sans-serif",
-                  }}
-                >
-                  Mostrar más cursos ({filtered.length - visibleCount} restantes)
-                </button>
-              </div>
-            )}
-          </>
-        )}
+              {hasMore && (
+                <div style={{ textAlign: 'center', marginTop: '2.5rem' }}>
+                  <button
+                    type="button"
+                    onClick={() => setVisibleCount((prev) => prev + PAGE_SIZE)}
+                    className="ac-btn-ghost"
+                    style={{ padding: '0.75rem 1.75rem' }}
+                  >
+                    Cargar más cursos ({filtered.length - visibleCount} restantes)
+                  </button>
+                </div>
+              )}
+            </>
+          )}
+        </div>
       </div>
     </DashboardComponent>
   );

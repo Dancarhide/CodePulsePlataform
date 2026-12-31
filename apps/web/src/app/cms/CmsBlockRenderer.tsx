@@ -22,7 +22,7 @@ import { BlockBoxStyle, CmsBlock } from './CmsBlockTypes';
 import CmsFreeCanvasBlock from './CmsFreeCanvasBlock';
 import { getAuthHeaders } from '../lib/authHeaders';
 
-function getVideoEmbedUrl(url: string): { kind: 'iframe' | 'direct' | 'empty'; src: string; provider?: string } {
+export function getVideoEmbedUrl(url: string): { kind: 'iframe' | 'direct' | 'empty'; src: string; provider?: string } {
   const clean = (url || '').trim();
   if (!clean) return { kind: 'empty', src: '' };
   try {
@@ -65,6 +65,90 @@ function getVideoEmbedUrl(url: string): { kind: 'iframe' | 'direct' | 'empty'; s
   } catch {
     return { kind: 'direct', src: clean };
   }
+}
+
+const CODE_KEYWORDS = new Set([
+  'const', 'let', 'var', 'function', 'return', 'async', 'await', 'import', 'export', 'from', 'default',
+  'if', 'else', 'for', 'while', 'switch', 'case', 'break', 'continue', 'try', 'catch', 'finally', 'throw',
+  'new', 'class', 'extends', 'interface', 'type', 'enum', 'public', 'private', 'readonly', 'typeof', 'in', 'of',
+  'true', 'false', 'null', 'undefined', 'void', 'this', 'super',
+  'def', 'elif', 'lambda', 'pass', 'with', 'as', 'yield', 'raise', 'None', 'True', 'False', 'and', 'or', 'not',
+  'SELECT', 'FROM', 'WHERE', 'INSERT', 'INTO', 'VALUES', 'UPDATE', 'SET', 'DELETE', 'CREATE', 'TABLE', 'ALTER',
+  'JOIN', 'INNER', 'LEFT', 'RIGHT', 'ON', 'ORDER', 'BY', 'GROUP', 'LIMIT', 'RETURNING', 'AND', 'OR', 'NOT', 'AS',
+  'select', 'from', 'where', 'insert', 'into', 'values', 'update', 'set', 'delete', 'create', 'table', 'join',
+  'RUN', 'COPY', 'WORKDIR', 'EXPOSE', 'CMD', 'ENTRYPOINT', 'ENV', 'ARG', 'docker', 'sudo', 'npm', 'npx', 'git', 'curl',
+]);
+
+function renderHighlightedLine(line: string, lineIdx: number): React.ReactNode {
+  const trimmed = line.trimStart();
+  if (trimmed.startsWith('//') || trimmed.startsWith('#') || trimmed.startsWith('--')) {
+    return (
+      <span key={lineIdx} style={{ color: '#64748b', fontStyle: 'italic' }}>
+        {line}
+      </span>
+    );
+  }
+
+  const tokenRegex =
+    /(\/\/.*$|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`|\b\d+(?:\.\d+)?\b|\b[A-Za-z_][A-Za-z0-9_]*\b(?=\s*\()|\b[A-Za-z_][A-Za-z0-9_]*\b|@[A-Za-z_][A-Za-z0-9_.]*)/g;
+
+  const parts: React.ReactNode[] = [];
+  let lastIndex = 0;
+  let match: RegExpExecArray | null;
+  let key = 0;
+
+  while ((match = tokenRegex.exec(line)) !== null) {
+    if (match.index > lastIndex) {
+      parts.push(line.slice(lastIndex, match.index));
+    }
+    const token = match[0];
+    if (token.startsWith('//')) {
+      parts.push(
+        <span key={key++} style={{ color: '#64748b', fontStyle: 'italic' }}>
+          {token}
+        </span>
+      );
+    } else if (token.startsWith('"') || token.startsWith("'") || token.startsWith('`')) {
+      parts.push(
+        <span key={key++} style={{ color: '#6ee7b7' }}>
+          {token}
+        </span>
+      );
+    } else if (token.startsWith('@')) {
+      parts.push(
+        <span key={key++} style={{ color: '#f472b6' }}>
+          {token}
+        </span>
+      );
+    } else if (/^\d/.test(token)) {
+      parts.push(
+        <span key={key++} style={{ color: '#fbbf24' }}>
+          {token}
+        </span>
+      );
+    } else if (CODE_KEYWORDS.has(token)) {
+      parts.push(
+        <span key={key++} style={{ color: '#c084fc', fontWeight: 600 }}>
+          {token}
+        </span>
+      );
+    } else if (line[match.index + token.length] === '(') {
+      parts.push(
+        <span key={key++} style={{ color: '#38bdf8' }}>
+          {token}
+        </span>
+      );
+    } else {
+      parts.push(token);
+    }
+    lastIndex = match.index + token.length;
+  }
+
+  if (lastIndex < line.length) {
+    parts.push(line.slice(lastIndex));
+  }
+
+  return parts.length > 0 ? parts : ' ';
 }
 
 /**
@@ -698,14 +782,16 @@ export default function CmsBlockRenderer({
           setTimeout(() => setCopied(false), 1800);
         };
 
+        const codeLines = (block.code || '').split('\n');
+
         return (
           <div
             style={{
               borderRadius: '14px',
               overflow: 'hidden',
-              border: '1px solid rgba(168, 85, 247, 0.35)',
-              background: '#07040e',
-              boxShadow: '0 14px 32px rgba(0,0,0,0.45)',
+              border: '1px solid rgba(255, 255, 255, 0.09)',
+              background: '#0b0d15',
+              boxShadow: '0 14px 32px rgba(0,0,0,0.38)',
             }}
           >
             <div
@@ -713,25 +799,41 @@ export default function CmsBlockRenderer({
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'space-between',
-                padding: '0.65rem 1.1rem',
-                background: '#110921',
-                borderBottom: '1px solid rgba(255,255,255,0.08)',
+                padding: '0.62rem 1rem',
+                background: '#121522',
+                borderBottom: '1px solid rgba(255,255,255,0.07)',
               }}
             >
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                <span style={{ width: 10, height: 10, borderRadius: '50%', background: '#ef4444' }} />
-                <span style={{ width: 10, height: 10, borderRadius: '50%', background: '#f59e0b' }} />
-                <span style={{ width: 10, height: 10, borderRadius: '50%', background: '#10b981' }} />
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+                <span style={{ width: 9, height: 9, borderRadius: '50%', background: 'rgba(239,68,68,0.75)' }} />
+                <span style={{ width: 9, height: 9, borderRadius: '50%', background: 'rgba(245,158,11,0.75)' }} />
+                <span style={{ width: 9, height: 9, borderRadius: '50%', background: 'rgba(16,185,129,0.75)' }} />
                 <span
                   style={{
                     marginLeft: '0.5rem',
-                    fontFamily: 'monospace',
-                    fontSize: '0.78rem',
-                    color: '#c084fc',
+                    fontFamily: "'JetBrains Mono', monospace",
+                    fontSize: '0.76rem',
+                    color: '#cbd5e1',
                   }}
                 >
                   {block.filename || `snippet.${block.language || 'txt'}`}
                 </span>
+                {block.language && (
+                  <span
+                    style={{
+                      fontSize: '0.65rem',
+                      fontWeight: 700,
+                      textTransform: 'uppercase',
+                      padding: '0.12rem 0.45rem',
+                      borderRadius: '5px',
+                      background: 'rgba(139, 92, 246, 0.16)',
+                      color: '#c4b5fd',
+                      letterSpacing: '0.05em',
+                    }}
+                  >
+                    {block.language}
+                  </span>
+                )}
               </div>
 
               <button
@@ -741,12 +843,13 @@ export default function CmsBlockRenderer({
                   display: 'inline-flex',
                   alignItems: 'center',
                   gap: '0.35rem',
-                  background: 'rgba(255,255,255,0.06)',
-                  border: '1px solid rgba(255,255,255,0.14)',
-                  color: '#e2e8f0',
-                  borderRadius: '6px',
-                  padding: '0.25rem 0.65rem',
-                  fontSize: '0.75rem',
+                  background: 'rgba(255,255,255,0.05)',
+                  border: '1px solid rgba(255,255,255,0.1)',
+                  color: '#cbd5e1',
+                  borderRadius: '7px',
+                  padding: '0.26rem 0.65rem',
+                  fontSize: '0.74rem',
+                  fontWeight: 600,
                   cursor: 'pointer',
                 }}
               >
@@ -758,15 +861,32 @@ export default function CmsBlockRenderer({
             <pre
               style={{
                 margin: 0,
-                padding: '1.25rem 1.4rem',
+                padding: '1.1rem 1.25rem',
                 overflowX: 'auto',
-                fontFamily: "'Fira Code', Consolas, Monaco, monospace",
-                fontSize: '0.88rem',
-                lineHeight: 1.65,
-                color: '#f8fafc',
+                fontFamily: "'JetBrains Mono', 'Fira Code', Consolas, monospace",
+                fontSize: '0.855rem',
+                lineHeight: 1.7,
+                color: '#e2e8f0',
               }}
             >
-              <code>{block.code}</code>
+              <code>
+                {codeLines.map((line, idx) => (
+                  <div key={idx} style={{ display: 'flex', gap: '1rem' }}>
+                    <span
+                      style={{
+                        minWidth: '1.75rem',
+                        textAlign: 'right',
+                        color: '#475569',
+                        userSelect: 'none',
+                        fontSize: '0.78rem',
+                      }}
+                    >
+                      {idx + 1}
+                    </span>
+                    <span style={{ flex: 1 }}>{renderHighlightedLine(line, idx)}</span>
+                  </div>
+                ))}
+              </code>
             </pre>
           </div>
         );

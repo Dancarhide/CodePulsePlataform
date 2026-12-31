@@ -11,10 +11,8 @@ import {
   Clock,
   BookOpen,
   Award,
-  Loader2,
   Lock,
   Star,
-  User,
   Users,
   Layers,
   FlaskConical,
@@ -32,9 +30,14 @@ import {
   ChevronUp,
   Info,
   LogIn,
+  PanelRightClose,
+  PanelRightOpen,
+  Check,
+  Video,
+  FileText,
 } from 'lucide-react';
 import DashboardComponent from '../../DashboardComponent';
-import CmsBlockRenderer from '../../cms/CmsBlockRenderer';
+import CmsBlockRenderer, { getVideoEmbedUrl } from '../../cms/CmsBlockRenderer';
 import {
   StudentExamRunner,
   StudentLabWorkspace,
@@ -48,10 +51,12 @@ import {
   StoredSessionUser,
 } from '../../lib/authHeaders';
 import '../../cms/cms.css';
+import '../academy.css';
 
 interface FlatLessonRef {
   modIdx: number;
   lecIdx: number;
+  modId: string;
   modTitle: string;
   unitKey: string;
   unitFormat: 'leccion' | 'examen' | 'laboratorio';
@@ -75,6 +80,16 @@ interface CourseReview {
   calificacion: number;
   comentario: string;
   actualizado_en: string;
+}
+
+function getInitials(name: string): string {
+  const parts = String(name || 'CP')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  if (parts.length === 0) return 'CP';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
 }
 
 export default function CourseStudentViewerPage() {
@@ -105,20 +120,27 @@ export default function CourseStudentViewerPage() {
   const [pinError, setPinError] = useState<string | null>(null);
   const [pinUnlocked, setPinUnlocked] = useState(false);
 
-  // Estado del aula virtual
+  // Player / Aula inmersiva
   const [currentFlatIdx, setCurrentFlatIdx] = useState(0);
   const [restoredLastUnit, setRestoredLastUnit] = useState(false);
-  const [mobileSyllabusOpen, setMobileSyllabusOpen] = useState(false);
+  const [theaterMode, setTheaterMode] = useState(false);
+  const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
+  const [playerTab, setPlayerTab] = useState<'notes_content' | 'comments' | 'personal_notes' | 'review'>(
+    'notes_content'
+  );
+  const [sidebarOpenModules, setSidebarOpenModules] = useState<Record<string, boolean>>({});
   const [recordsByKey, setRecordsByKey] = useState<Record<string, any>>({});
   const [solvedBlocksMap, setSolvedBlocksMap] = useState<Record<string, boolean>>({});
+
+  // Toast de celebración XP
+  const [xpToast, setXpToast] = useState<{ title: string; subtitle: string } | null>(null);
 
   // Certificado
   const [certificate, setCertificate] = useState<{ folio: string } | null>(null);
   const [issuingCert, setIssuingCert] = useState(false);
   const [certError, setCertError] = useState<string | null>(null);
 
-  // Comunidad: comentarios, notas personales y reseñas
-  const [communityTab, setCommunityTab] = useState<'comments' | 'notes' | 'review'>('comments');
+  // Comunidad
   const [comments, setComments] = useState<LessonComment[]>([]);
   const [newComment, setNewComment] = useState('');
   const [postingComment, setPostingComment] = useState(false);
@@ -134,17 +156,27 @@ export default function CourseStudentViewerPage() {
   const [savingReview, setSavingReview] = useState(false);
   const [reviewSavedMsg, setReviewSavedMsg] = useState(false);
 
+  const triggerToast = useCallback((title: string, subtitle: string) => {
+    setXpToast({ title, subtitle });
+    setTimeout(() => {
+      setXpToast((curr) => (curr?.title === title ? null : curr));
+    }, 3400);
+  }, []);
+
   useEffect(() => {
     const sess = getActiveSessionUser();
     setUserSession(sess);
-    if (slug && typeof window !== 'undefined' && localStorage.getItem(`cp_pin_unlocked_${slug}`) === '1') {
+    if (
+      slug &&
+      typeof window !== 'undefined' &&
+      localStorage.getItem(`cp_pin_unlocked_${slug}`) === '1'
+    ) {
       setPinUnlocked(true);
     }
   }, [slug]);
 
   const isStaff = isSessionStaff(userSession);
 
-  // Cargar curso
   useEffect(() => {
     if (!slug) return;
     let active = true;
@@ -162,9 +194,14 @@ export default function CourseStudentViewerPage() {
         const data = await res.json();
         if (active && data.course) {
           setCourse(data.course);
-          // Expandir primer módulo por defecto en el temario de la ficha
           if (Array.isArray(data.course.modulos) && data.course.modulos.length > 0) {
-            setExpandedModules({ [data.course.modulos[0].id]: true });
+            const firstId = data.course.modulos[0].id;
+            setExpandedModules({ [firstId]: true });
+            const allOpen: Record<string, boolean> = {};
+            data.course.modulos.forEach((m: any) => {
+              allOpen[m.id] = true;
+            });
+            setSidebarOpenModules(allOpen);
           }
         }
       } catch {
@@ -193,6 +230,7 @@ export default function CourseStudentViewerPage() {
         list.push({
           modIdx: mIdx,
           lecIdx: lIdx,
+          modId: mod.id,
           modTitle: mod.titulo,
           unitKey,
           unitFormat: fmt,
@@ -204,12 +242,10 @@ export default function CourseStudentViewerPage() {
     return list;
   }, [course]);
 
-  // Cargar inscripción, registros de evaluación y certificado si hay sesión
   const loadStudentState = useCallback(async () => {
     if (!slug) return;
     const headers = getAuthHeaders();
 
-    // Reseñas públicas siempre se cargan
     fetch(`/api/v1/cms/community?cursoSlug=${encodeURIComponent(slug)}`, {
       cache: 'no-store',
       headers,
@@ -256,7 +292,11 @@ export default function CourseStudentViewerPage() {
           ) {
             setSolvedBlocksMap(enrData.enrollment.bloques_resueltos);
           }
-          if (enrData.enrollment.ultima_unidad_clave && flatLessons.length > 0 && !restoredLastUnit) {
+          if (
+            enrData.enrollment.ultima_unidad_clave &&
+            flatLessons.length > 0 &&
+            !restoredLastUnit
+          ) {
             const idx = flatLessons.findIndex(
               (f) => f.unitKey === enrData.enrollment.ultima_unidad_clave
             );
@@ -290,7 +330,6 @@ export default function CourseStudentViewerPage() {
         }
       }
 
-      // Si el estudiante ya está inscrito (o es staff), entrar directo al aula
       if (isEnrolledNow) {
         setViewMode('classroom');
       }
@@ -307,12 +346,18 @@ export default function CourseStudentViewerPage() {
 
   const activeItem = flatLessons[currentFlatIdx] || null;
 
-  // Persistir última unidad visitada y cargar comentarios/notas de esa unidad
+  // Asegurar que el módulo activo esté abierto en el sidebar
+  useEffect(() => {
+    if (activeItem?.modId) {
+      setSidebarOpenModules((prev) => ({ ...prev, [activeItem.modId]: true }));
+    }
+  }, [activeItem?.modId]);
+
+  // Persistir última unidad y cargar comunidad
   useEffect(() => {
     if (!slug || !activeItem || viewMode !== 'classroom') return;
     const headers = getAuthHeaders();
 
-    // Cargar comentarios y nota personal de la unidad activa
     fetch(
       `/api/v1/cms/community?cursoSlug=${encodeURIComponent(
         slug
@@ -328,7 +373,6 @@ export default function CourseStudentViewerPage() {
       })
       .catch(() => {});
 
-    // Guardar última unidad visitada en backend
     if (headers.Authorization && (enrolled || isStaff)) {
       fetch('/api/v1/cms/enrollments', {
         method: 'PATCH',
@@ -349,14 +393,23 @@ export default function CourseStudentViewerPage() {
     [recordsByKey]
   );
 
-  const { totalPoints, earnedPoints, progressPercent } = useMemo(() => {
+  const { totalPoints, earnedPoints, progressPercent, completedUnitsCount } = useMemo(() => {
     const total = flatLessons.reduce((acc, u) => acc + u.pesoPuntos, 0);
-    const earned = flatLessons.reduce(
-      (acc, u) => acc + (isUnitAccredited(u.unitKey) ? u.pesoPuntos : 0),
-      0
-    );
+    let earned = 0;
+    let doneCount = 0;
+    flatLessons.forEach((u) => {
+      if (isUnitAccredited(u.unitKey)) {
+        earned += u.pesoPuntos;
+        doneCount += 1;
+      }
+    });
     const pct = total > 0 ? Math.round((earned / total) * 100) : 0;
-    return { totalPoints: total, earnedPoints: earned, progressPercent: pct };
+    return {
+      totalPoints: total,
+      earnedPoints: earned,
+      progressPercent: pct,
+      completedUnitsCount: doneCount,
+    };
   }, [flatLessons, isUnitAccredited]);
 
   const courseGov = useMemo(
@@ -364,8 +417,16 @@ export default function CourseStudentViewerPage() {
     [course]
   );
 
-  // Actividades evaluables dentro de una lección normal
+  // Extraer primer bloque de video de la lección activa para mostrarlo en el Escenario Teatro 16:9
   const activeLessonBlocks = activeItem?.lesson.contenido_bloques || [];
+  const heroVideoBlock =
+    activeItem?.unitFormat === 'leccion'
+      ? activeLessonBlocks.find((b) => b.type === 'video') || null
+      : null;
+  const contentBlocksWithoutHeroVideo = heroVideoBlock
+    ? activeLessonBlocks.filter((b) => b.id !== heroVideoBlock.id)
+    : activeLessonBlocks;
+
   const requiredActivityBlocks = activeLessonBlocks.filter(
     (b) => b.type === 'quiz' || b.type === 'code_challenge' || b.type === 'fill_blank'
   );
@@ -385,16 +446,12 @@ export default function CourseStudentViewerPage() {
     [isStaff, courseGov.navegacion_secuencial, flatLessons, isUnitAccredited]
   );
 
-  // Para el botón "Siguiente", verificar bloqueo secuencial real
   const isNextDisabled = useMemo(() => {
     if (currentFlatIdx >= flatLessons.length - 1) return true;
     if (!activeItem || isStaff || !courseGov.navegacion_secuencial) return false;
-    // Si la unidad siguiente ya está acreditada, se puede pasar
     const nextUnit = flatLessons[currentFlatIdx + 1];
     if (nextUnit && isUnitAccredited(nextUnit.unitKey)) return false;
-    // Si es lección normal con todas las actividades resueltas, el botón la acredita al avanzar
     if (activeItem.unitFormat === 'leccion' && allActivitiesSolved) return false;
-    // En exámenes, laboratorios o lecciones con actividades pendientes, exige acreditarla antes
     return !isUnitAccredited(activeItem.unitKey);
   }, [
     currentFlatIdx,
@@ -411,7 +468,6 @@ export default function CourseStudentViewerPage() {
       setSolvedBlocksMap((prev) => {
         if (prev[blkId]) return prev;
         const next = { ...prev, [blkId]: true };
-        // Persistir bloques resueltos en BD para no perderlos al recargar
         if (slug && getAuthHeaders().Authorization) {
           fetch('/api/v1/cms/enrollments', {
             method: 'PATCH',
@@ -435,8 +491,8 @@ export default function CourseStudentViewerPage() {
     payload_entrega: any = {}
   ): Promise<ServerExamResult | null> => {
     const nombre = userSession?.nombre || userSession?.username || 'Estudiante';
+    const wasAccredited = isUnitAccredited(item.unitKey);
 
-    // Actualización optimista solo para lecciones normales
     if (item.unitFormat === 'leccion') {
       setRecordsByKey((prev) => {
         const next = { ...prev };
@@ -485,6 +541,9 @@ export default function CourseStudentViewerPage() {
           [item.unitKey]: data.record,
         }));
       }
+      if (!wasAccredited && (data.passed || estado === 'completado')) {
+        triggerToast(`+${item.pesoPuntos} XP ganados`, `Completaste "${item.lesson.titulo}"`);
+      }
       return {
         score: Number(data.score ?? calificacion),
         passed: Boolean(data.passed),
@@ -526,6 +585,7 @@ export default function CourseStudentViewerPage() {
       }
       setEnrolled(true);
       setViewMode('classroom');
+      triggerToast('¡Inscripción confirmada!', `Bienvenido a ${course?.titulo || 'tu curso'}`);
     } catch {
       setEnrollError('Error de conexión al registrar tu inscripción.');
     } finally {
@@ -708,1085 +768,1053 @@ export default function CourseStudentViewerPage() {
     0
   );
 
-  return (
-    <DashboardComponent allowPublic>
-      {loading ? (
-        <div style={{ padding: '6rem 1.5rem', textAlign: 'center', color: '#c084fc' }}>
-          <Loader2 size={32} style={{ marginBottom: '0.6rem' }} />
-          <div>Cargando información del curso...</div>
-        </div>
-      ) : notFound || !course ? (
-        <div
-          className="amber-inner-container"
-          style={{ textAlign: 'center', padding: '5rem 1.5rem' }}
-        >
-          <h2
-            style={{
-              fontFamily: "'Outfit', sans-serif",
-              fontSize: '2rem',
-              marginBottom: '0.75rem',
-            }}
-          >
-            Curso no encontrado
-          </h2>
-          <p style={{ color: '#94a3b8', marginBottom: '1.5rem' }}>
-            El curso solicitado no existe o ya no se encuentra disponible.
-          </p>
-          <Link
-            href="/cursos"
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '0.5rem',
-              padding: '0.7rem 1.35rem',
-              borderRadius: '12px',
-              background: '#a000ff',
-              color: '#ffffff',
-              textDecoration: 'none',
-              fontWeight: 700,
-              boxShadow: '0 4px 16px rgba(160, 0, 255, 0.35)',
-            }}
-          >
-            <ArrowLeft size={16} /> Volver al Catálogo
-          </Link>
-        </div>
-      ) : isBlockedByState ? (
-        <div
-          className="amber-inner-container"
-          style={{ maxWidth: 720, margin: '0 auto', padding: '4.5rem 1.5rem', textAlign: 'center' }}
-        >
-          <div
-            style={{
-              background: '#0d061c',
-              border: '1px solid #4a21a5',
-              borderRadius: '20px',
-              padding: '2.8rem 2rem',
-            }}
-          >
-            <Lock size={38} color="#a066ff" style={{ marginBottom: '0.8rem' }} />
-            <div
-              style={{
-                fontSize: '0.74rem',
-                fontWeight: 800,
-                color: '#a066ff',
-                letterSpacing: '0.12em',
-                marginBottom: '0.35rem',
-              }}
-            >
-              {courseGov.estado_curso === 'proximamente'
-                ? '// LANZAMIENTO PRÓXIMAMENTE'
-                : courseGov.estado_curso === 'pausado'
-                  ? '// CURSO TEMPORALMENTE PAUSADO'
-                  : '// ACCESO RESTRINGIDO'}
-            </div>
-            <h2 style={{ fontFamily: "'Outfit', sans-serif", fontSize: '2rem', margin: '0 0 0.7rem' }}>
-              {course.titulo}
-            </h2>
-            <p style={{ color: '#cbd5e1', lineHeight: 1.65, maxWidth: 540, margin: '0 auto 1.5rem' }}>
-              {courseGov.estado_curso === 'pausado'
-                ? courseGov.mensaje_pausa
-                : courseGov.estado_curso === 'proximamente'
-                  ? `${course.descripcion} — Este curso abrirá acceso muy pronto.`
-                  : 'Este curso se encuentra actualmente en modo borrador o archivado por la administración académica.'}
-            </p>
+  // Construir lista de "Lo que aprenderás" con base en módulos y etiquetas del curso
+  const learningOutcomes = useMemo(() => {
+    if (!course) return [];
+    const items: string[] = [];
+    course.modulos.forEach((m) => {
+      const clean = m.titulo.replace(/^M[óo]dulo\s*\d+\s*[:.-]?\s*/i, '').trim();
+      if (clean) items.push(`Dominar ${clean} con ejercicios aplicados.`);
+    });
+    if (totalLabsInCourse > 0) {
+      items.push(`Resolver ${totalLabsInCourse} laboratorio(s) práctico(s) en sandbox.`);
+    }
+    if (courseGov.otorga_certificado) {
+      items.push('Obtener un certificado oficial verificable con código QR.');
+    }
+    return items.slice(0, 6);
+  }, [course, totalLabsInCourse, courseGov.otorga_certificado]);
 
-            {courseGov.estado_curso === 'proximamente' && course.modulos.length > 0 && (
+  // =========================================================
+  // RENDER: CARGANDO (SKELETON)
+  // =========================================================
+  if (loading) {
+    return (
+      <DashboardComponent allowPublic>
+        <div className="ac-page-bg">
+          <div className="ac-landing-hero">
+            <div className="ac-landing-grid">
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+                <div className="ac-skeleton" style={{ height: 14, width: 180 }} />
+                <div className="ac-skeleton" style={{ height: 42, width: '85%' }} />
+                <div className="ac-skeleton" style={{ height: 18, width: '95%' }} />
+                <div className="ac-skeleton" style={{ height: 18, width: '75%' }} />
+              </div>
               <div
                 style={{
-                  textAlign: 'left',
-                  background: '#080312',
-                  border: '1px solid #4a21a5',
-                  borderRadius: '14px',
-                  padding: '1.1rem 1.3rem',
-                  marginBottom: '1.5rem',
+                  background: 'var(--ac-surface)',
+                  border: '1px solid var(--ac-border)',
+                  borderRadius: '18px',
+                  overflow: 'hidden',
                 }}
               >
-                <div style={{ fontSize: '0.75rem', fontWeight: 800, color: '#a066ff', marginBottom: '0.5rem' }}>
-                  ADELANTO DEL TEMARIO ({course.modulos.length} MÓDULOS):
+                <div className="ac-skeleton" style={{ aspectRatio: '16/9', borderRadius: 0 }} />
+                <div style={{ padding: '1.25rem', display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+                  <div className="ac-skeleton" style={{ height: 42, width: '100%' }} />
+                  <div className="ac-skeleton" style={{ height: 14, width: '75%' }} />
+                  <div className="ac-skeleton" style={{ height: 14, width: '60%' }} />
                 </div>
-                {course.modulos.map((m) => (
-                  <div key={m.id} style={{ fontSize: '0.86rem', color: '#e2e8f0', padding: '0.25rem 0' }}>
-                    • {m.titulo} ({m.lecciones.length} unidades)
-                  </div>
-                ))}
               </div>
-            )}
+            </div>
+          </div>
+        </div>
+      </DashboardComponent>
+    );
+  }
 
-            <Link
-              href="/cursos"
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '0.5rem',
-                padding: '0.75rem 1.4rem',
-                borderRadius: '12px',
-                background: '#a000ff',
-                color: '#ffffff',
-                textDecoration: 'none',
-                fontWeight: 700,
-                boxShadow: '0 4px 16px rgba(160, 0, 255, 0.35)',
-              }}
-            >
-              <ArrowLeft size={16} /> Explorar Cursos Activos
+  // =========================================================
+  // RENDER: NO ENCONTRADO
+  // =========================================================
+  if (notFound || !course) {
+    return (
+      <DashboardComponent allowPublic>
+        <div className="ac-page-bg">
+          <div className="ac-container" style={{ textAlign: 'center', paddingTop: '6rem' }}>
+            <h2 style={{ fontFamily: "'Outfit', sans-serif", fontSize: '2rem', marginBottom: '0.75rem' }}>
+              Curso no encontrado
+            </h2>
+            <p style={{ color: '#94a3b8', marginBottom: '1.5rem' }}>
+              El curso solicitado no existe o ya no está disponible.
+            </p>
+            <Link href="/cursos" className="ac-btn-primary">
+              <ArrowLeft size={16} /> Volver al Catálogo
             </Link>
           </div>
         </div>
-      ) : viewMode === 'overview' || (!enrolled && !isStaff) ? (
-        /* =========================================================
-           VISTA 1: FICHA PREVIA / LANDING DEL CURSO + INSCRIPCIÓN
-           ========================================================= */
-        <div
-          className="amber-inner-container"
-          style={{ maxWidth: 1180, margin: '0 auto', padding: '2rem 1.5rem 4.5rem' }}
-        >
-          <div style={{ marginBottom: '1.25rem', display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.75rem' }}>
-            <Link
-              href="/cursos"
+      </DashboardComponent>
+    );
+  }
+
+  // =========================================================
+  // RENDER: BLOQUEADO POR ESTADO (PRÓXIMAMENTE / PAUSADO / BORRADOR)
+  // =========================================================
+  if (isBlockedByState) {
+    return (
+      <DashboardComponent allowPublic>
+        <div className="ac-page-bg">
+          <div className="ac-container" style={{ maxWidth: 680, paddingTop: '5rem', textAlign: 'center' }}>
+            <div
               style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '0.4rem',
-                color: '#a066ff',
-                fontSize: '0.84rem',
-                fontWeight: 700,
-                textDecoration: 'none',
+                background: 'var(--ac-surface)',
+                border: '1px solid var(--ac-border)',
+                borderRadius: '20px',
+                padding: '2.75rem 2rem',
               }}
             >
-              <ArrowLeft size={15} /> Volver al Catálogo de Cursos
-            </Link>
+              <Lock size={34} color="#a78bfa" style={{ marginBottom: '0.85rem' }} />
+              <div className="ac-kicker" style={{ justifyContent: 'center' }}>
+                {courseGov.estado_curso === 'proximamente'
+                  ? 'Lanzamiento Próximamente'
+                  : courseGov.estado_curso === 'pausado'
+                    ? 'Curso en Mantenimiento'
+                    : 'Acceso Restringido'}
+              </div>
+              <h2 style={{ fontFamily: "'Outfit', sans-serif", fontSize: '1.9rem', margin: '0 0 0.7rem' }}>
+                {course.titulo}
+              </h2>
+              <p style={{ color: '#94a3b8', lineHeight: 1.65, margin: '0 auto 1.5rem' }}>
+                {courseGov.estado_curso === 'pausado'
+                  ? courseGov.mensaje_pausa
+                  : courseGov.estado_curso === 'proximamente'
+                    ? `${course.descripcion} — Este curso abrirá acceso muy pronto.`
+                    : 'Este curso está actualmente en modo borrador o archivado.'}
+              </p>
 
-            {(enrolled || isStaff) && (
-              <button
-                type="button"
-                onClick={() => setViewMode('classroom')}
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '0.45rem',
-                  padding: '0.55rem 1.1rem',
-                  borderRadius: '10px',
-                  border: 'none',
-                  background: '#a000ff',
-                  color: '#ffffff',
-                  fontWeight: 700,
-                  fontSize: '0.82rem',
-                  cursor: 'pointer',
-                }}
-              >
-                <Play size={14} /> Entrar al Aula Virtual
-              </button>
-            )}
+              {courseGov.estado_curso === 'proximamente' && course.modulos.length > 0 && (
+                <div
+                  style={{
+                    textAlign: 'left',
+                    background: 'var(--ac-bg)',
+                    border: '1px solid var(--ac-border)',
+                    borderRadius: '14px',
+                    padding: '1.1rem 1.25rem',
+                    marginBottom: '1.5rem',
+                  }}
+                >
+                  <div style={{ fontSize: '0.74rem', fontWeight: 700, color: '#a78bfa', marginBottom: '0.5rem' }}>
+                    ADELANTO DEL TEMARIO ({course.modulos.length} MÓDULOS)
+                  </div>
+                  {course.modulos.map((m) => (
+                    <div key={m.id} style={{ fontSize: '0.86rem', color: '#cbd5e1', padding: '0.25rem 0' }}>
+                      • {m.titulo} ({m.lecciones.length} clases)
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              <Link href="/cursos" className="ac-btn-primary">
+                <ArrowLeft size={16} /> Explorar Cursos Activos
+              </Link>
+            </div>
           </div>
+        </div>
+      </DashboardComponent>
+    );
+  }
 
-          {/* Hero del Curso */}
-          <div
-            style={{
-              background: '#0d061c',
-              border: '1px solid #4a21a5',
-              borderRadius: '20px',
-              overflow: 'hidden',
-              marginBottom: '2rem',
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))',
-            }}
-          >
-            <div style={{ padding: '2.2rem 2rem', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: '1.25rem' }}>
+  // =========================================================
+  // RENDER: FICHA DEL CURSO (LANDING TIPO COURSERA / UDEMY / PLATZI)
+  // =========================================================
+  if (viewMode === 'overview' || (!enrolled && !isStaff)) {
+    return (
+      <DashboardComponent allowPublic>
+        <div className="ac-page-bg">
+          {/* HERO DE FICHA */}
+          <section className="ac-landing-hero">
+            <div className="ac-landing-grid">
+              {/* Columna Izquierda Hero */}
               <div>
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', marginBottom: '0.85rem' }}>
-                  <span
-                    style={{
-                      fontSize: '0.72rem',
-                      fontWeight: 800,
-                      padding: '0.24rem 0.65rem',
-                      borderRadius: '999px',
-                      background: 'rgba(160, 102, 255, 0.16)',
-                      border: '1px solid #4a21a5',
-                      color: '#a066ff',
-                      textTransform: 'uppercase',
-                    }}
-                  >
-                    {course.categoria || 'Desarrollo de Software'}
-                  </span>
-                  <span
-                    style={{
-                      fontSize: '0.72rem',
-                      fontWeight: 800,
-                      padding: '0.24rem 0.65rem',
-                      borderRadius: '999px',
-                      background: 'rgba(255,255,255,0.06)',
-                      color: '#e2e8f0',
-                      textTransform: 'uppercase',
-                    }}
-                  >
-                    Nivel: {course.nivel || 'intermedio'}
-                  </span>
-                  {courseGov.visibilidad === 'solo_miembros' && (
-                    <span
-                      style={{
-                        fontSize: '0.72rem',
-                        fontWeight: 800,
-                        padding: '0.24rem 0.65rem',
-                        borderRadius: '999px',
-                        background: 'rgba(245, 158, 11, 0.18)',
-                        border: '1px solid rgba(251, 191, 36, 0.45)',
-                        color: '#fde68a',
-                      }}
-                    >
-                      SOLO MIEMBROS
-                    </span>
-                  )}
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '0.5rem',
+                    fontSize: '0.8rem',
+                    color: '#94a3b8',
+                    marginBottom: '1rem',
+                  }}
+                >
+                  <Link href="/cursos" style={{ color: '#a78bfa', textDecoration: 'none', fontWeight: 600 }}>
+                    Cursos
+                  </Link>
+                  <span>/</span>
+                  <span>{course.categoria || 'Desarrollo de Software'}</span>
                 </div>
 
                 <h1
                   style={{
                     fontFamily: "'Outfit', sans-serif",
-                    fontSize: 'clamp(1.8rem, 3.5vw, 2.55rem)',
-                    fontWeight: 900,
-                    margin: '0 0 0.85rem',
-                    lineHeight: 1.15,
+                    fontSize: 'clamp(1.95rem, 3.8vw, 2.8rem)',
+                    fontWeight: 800,
+                    letterSpacing: '-0.025em',
+                    lineHeight: 1.12,
+                    margin: '0 0 1rem',
+                    color: '#ffffff',
                   }}
                 >
                   {course.titulo}
                 </h1>
 
-                <p style={{ color: '#cbd5e1', fontSize: '0.98rem', lineHeight: 1.65, margin: '0 0 1.2rem' }}>
+                <p
+                  style={{
+                    fontSize: '1.04rem',
+                    lineHeight: 1.65,
+                    color: '#cbd5e1',
+                    margin: '0 0 1.4rem',
+                    maxWidth: 650,
+                  }}
+                >
                   {course.descripcion}
                 </p>
 
-                {/* Métricas rápidas */}
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '1rem', fontSize: '0.84rem', color: '#cbd5e1' }}>
-                  {reviews.length > 0 && (
-                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.3rem', color: '#fde68a', fontWeight: 700 }}>
-                      <Star size={15} fill="#fbbf24" color="#fbbf24" /> {avgRating.toFixed(1)} ({reviews.length} reseñas)
-                    </span>
-                  )}
-                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
-                    <Users size={15} color="#a066ff" /> {course.total_inscritos || 0} estudiantes
-                  </span>
-                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
-                    <Layers size={15} color="#a066ff" /> {course.modulos.length} módulos • {flatLessons.length} unidades
-                  </span>
-                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
-                    <Clock size={15} color="#a066ff" />{' '}
-                    {courseGov.horas_curriculares > 0
-                      ? `${courseGov.horas_curriculares} horas curriculares`
-                      : `${Math.max(1, Math.round(totalDurationMins / 60))}h estimadas`}
-                  </span>
-                  {totalLabsInCourse > 0 && (
-                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem', color: '#67e8f9' }}>
-                      <FlaskConical size={15} /> {totalLabsInCourse} laboratorios
-                    </span>
-                  )}
-                  {totalExamsInCourse > 0 && (
-                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem', color: '#c4a5ff' }}>
-                      <FileQuestion size={15} /> {totalExamsInCourse} exámenes
-                    </span>
-                  )}
-                </div>
-              </div>
-
-              {/* Bloque de inscripción / estado */}
-              <div style={{ paddingTop: '1rem', borderTop: '1px solid rgba(74, 33, 165, 0.4)' }}>
-                {enrollError && (
-                  <div
-                    style={{
-                      marginBottom: '0.85rem',
-                      padding: '0.75rem 1rem',
-                      borderRadius: '10px',
-                      background: 'rgba(239, 68, 68, 0.16)',
-                      border: '1px solid #ef4444',
-                      color: '#fca5a5',
-                      fontSize: '0.85rem',
-                    }}
-                  >
-                    {enrollError}
-                  </div>
-                )}
-
-                {isClosedForNew ? (
-                  <div
-                    style={{
-                      padding: '1rem 1.2rem',
-                      borderRadius: '12px',
-                      background: 'rgba(239, 68, 68, 0.14)',
-                      border: '1px solid rgba(239, 68, 68, 0.45)',
-                      color: '#fca5a5',
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '0.65rem',
-                      fontWeight: 700,
-                      fontSize: '0.9rem',
-                    }}
-                  >
-                    <Lock size={18} />
-                    Inscripciones cerradas temporalmente (Cupo Lleno). Solo estudiantes ya inscritos pueden acceder.
-                  </div>
-                ) : !userSession ? (
-                  <Link
-                    href="/"
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: '0.55rem',
-                      padding: '0.9rem 1.75rem',
-                      borderRadius: '12px',
-                      background: '#a000ff',
-                      color: '#ffffff',
-                      textDecoration: 'none',
-                      fontWeight: 800,
-                      fontSize: '0.95rem',
-                      boxShadow: '0 6px 22px rgba(160, 0, 255, 0.4)',
-                    }}
-                  >
-                    <LogIn size={17} /> Inicia Sesión para Inscribirte Gratis
-                  </Link>
-                ) : enrolled || isStaff ? (
-                  <button
-                    type="button"
-                    onClick={() => setViewMode('classroom')}
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: '0.55rem',
-                      padding: '0.9rem 1.85rem',
-                      borderRadius: '12px',
-                      border: 'none',
-                      background: 'linear-gradient(90deg, #9333ea, #a000ff)',
-                      color: '#ffffff',
-                      fontWeight: 800,
-                      fontSize: '0.95rem',
-                      cursor: 'pointer',
-                      boxShadow: '0 6px 22px rgba(160, 0, 255, 0.4)',
-                    }}
-                  >
-                    <Play size={17} />
-                    {enrolled ? `Continuar Curso (${progressPercent}%)` : 'Abrir Vista de Instructor'}
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    disabled={enrolling}
-                    onClick={handleEnroll}
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: '0.55rem',
-                      padding: '0.92rem 1.9rem',
-                      borderRadius: '12px',
-                      border: 'none',
-                      background: '#a000ff',
-                      color: '#ffffff',
-                      fontWeight: 800,
-                      fontSize: '0.96rem',
-                      cursor: 'pointer',
-                      boxShadow: '0 6px 22px rgba(160, 0, 255, 0.45)',
-                    }}
-                  >
-                    <Sparkles size={17} />
-                    {enrolling ? 'Inscribiendo...' : 'Inscribirme y Comenzar Curso'}
-                  </button>
-                )}
-              </div>
-            </div>
-
-            {/* Columna derecha de portada + instructor + certificado */}
-            <div
-              style={{
-                background: '#080312',
-                borderLeft: '1px solid rgba(74, 33, 165, 0.4)',
-                padding: '1.75rem',
-                display: 'flex',
-                flexDirection: 'column',
-                justifyContent: 'space-between',
-                gap: '1.25rem',
-              }}
-            >
-              {course.imagen_portada_url && (
-                <div style={{ borderRadius: '14px', overflow: 'hidden', border: '1px solid #4a21a5', height: 190 }}>
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={course.imagen_portada_url}
-                    alt={course.titulo}
-                    style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                  />
-                </div>
-              )}
-
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
-                <div
-                  style={{
-                    padding: '1rem',
-                    borderRadius: '12px',
-                    background: 'rgba(160, 102, 255, 0.08)',
-                    border: '1px solid rgba(160, 102, 255, 0.3)',
-                  }}
-                >
-                  <div style={{ fontSize: '0.72rem', fontWeight: 800, color: '#a066ff', letterSpacing: '0.08em', marginBottom: '0.35rem' }}>
-                    INSTRUCTOR DEL PROGRAMA
-                  </div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
-                    <User size={18} color="#c084fc" />
-                    <div>
-                      <div style={{ fontWeight: 700, color: '#ffffff', fontSize: '0.92rem' }}>
-                        {courseGov.instructor_nombre}
-                      </div>
-                      <div style={{ fontSize: '0.78rem', color: '#94a3b8' }}>
-                        {courseGov.instructor_rol}
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                {courseGov.otorga_certificado && (
-                  <div
-                    style={{
-                      padding: '0.95rem 1rem',
-                      borderRadius: '12px',
-                      background: 'rgba(16, 185, 129, 0.1)',
-                      border: '1px solid rgba(16, 185, 129, 0.35)',
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '0.65rem',
-                    }}
-                  >
-                    <Award size={20} color="#10b981" style={{ flexShrink: 0 }} />
-                    <div style={{ fontSize: '0.82rem', color: '#a7f3d0' }}>
-                      <strong>Incluye Certificado Oficial CodePulse</strong> verificable con QR al
-                      alcanzar {courseGov.porcentaje_minimo_certificado}% del puntaje ponderado ({totalPoints} pts).
-                    </div>
-                  </div>
-                )}
-
-                {courseGov.requisitos_previos && (
-                  <div
-                    style={{
-                      padding: '0.95rem 1rem',
-                      borderRadius: '12px',
-                      background: 'rgba(255,255,255,0.03)',
-                      border: '1px solid rgba(255,255,255,0.1)',
-                    }}
-                  >
-                    <div style={{ fontSize: '0.72rem', fontWeight: 800, color: '#c084fc', letterSpacing: '0.08em', marginBottom: '0.3rem' }}>
-                      REQUISITOS PREVIOS
-                    </div>
-                    <p style={{ margin: 0, fontSize: '0.84rem', color: '#cbd5e1', lineHeight: 1.55 }}>
-                      {courseGov.requisitos_previos}
-                    </p>
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
-
-          {/* Temario Expandible + Reseñas */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: '1.75rem' }}>
-            <div>
-              <h2 style={{ fontFamily: "'Outfit', sans-serif", fontSize: '1.45rem', margin: '0 0 1rem' }}>
-                Temario del Curso ({course.modulos.length} módulos)
-              </h2>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
-                {course.modulos.map((mod, mIdx) => {
-                  const open = Boolean(expandedModules[mod.id]);
-                  return (
-                    <div
-                      key={mod.id}
-                      style={{
-                        background: '#0d061c',
-                        border: '1px solid #4a21a5',
-                        borderRadius: '14px',
-                        overflow: 'hidden',
-                      }}
-                    >
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setExpandedModules((prev) => ({ ...prev, [mod.id]: !open }))
-                        }
-                        style={{
-                          width: '100%',
-                          padding: '1rem 1.25rem',
-                          background: 'transparent',
-                          border: 'none',
-                          color: '#ffffff',
-                          display: 'flex',
-                          justifyContent: 'space-between',
-                          alignItems: 'center',
-                          cursor: 'pointer',
-                          textAlign: 'left',
-                        }}
-                      >
-                        <div>
-                          <div style={{ fontSize: '0.72rem', color: '#a066ff', fontWeight: 800 }}>
-                            MÓDULO {String(mIdx + 1).padStart(2, '0')}
-                          </div>
-                          <div style={{ fontWeight: 700, fontSize: '1rem' }}>{mod.titulo}</div>
-                        </div>
-                        <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem', color: '#94a3b8', fontSize: '0.78rem' }}>
-                          <span>{mod.lecciones.length} unidades</span>
-                          {open ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
-                        </div>
-                      </button>
-
-                      {open && (
-                        <div style={{ padding: '0 1.25rem 1rem', display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
-                          {mod.lecciones.map((lec) => {
-                            const fmt = lec.formato_unidad || (lec.tipo === 'examen' ? 'examen' : 'leccion');
-                            return (
-                              <div
-                                key={lec.id}
-                                style={{
-                                  padding: '0.55rem 0.75rem',
-                                  borderRadius: '8px',
-                                  background: '#080312',
-                                  display: 'flex',
-                                  justifyContent: 'space-between',
-                                  alignItems: 'center',
-                                  fontSize: '0.84rem',
-                                  color: '#cbd5e1',
-                                }}
-                              >
-                                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.45rem' }}>
-                                  {fmt === 'laboratorio' ? (
-                                    <FlaskConical size={14} color="#22d3ee" />
-                                  ) : fmt === 'examen' ? (
-                                    <FileQuestion size={14} color="#a066ff" />
-                                  ) : (
-                                    <BookOpen size={14} color="#94a3b8" />
-                                  )}
-                                  {lec.titulo}
-                                </span>
-                                <span style={{ fontSize: '0.74rem', color: '#94a3b8' }}>
-                                  {lec.duracion_estimada_minutos || 10} min
-                                </span>
-                              </div>
-                            );
-                          })}
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* Reseñas */}
-            <div>
-              <h2 style={{ fontFamily: "'Outfit', sans-serif", fontSize: '1.45rem', margin: '0 0 1rem' }}>
-                Reseñas de Estudiantes ({reviews.length})
-              </h2>
-              {reviews.length === 0 ? (
-                <div
-                  style={{
-                    background: '#0d061c',
-                    border: '1px solid rgba(74, 33, 165, 0.5)',
-                    borderRadius: '14px',
-                    padding: '1.5rem',
-                    color: '#94a3b8',
-                    fontSize: '0.88rem',
-                  }}
-                >
-                  Aún no hay reseñas para este curso. ¡Inscríbete y sé el primero en calificarlo!
-                </div>
-              ) : (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
-                  {reviews.slice(0, 6).map((rev) => (
-                    <div
-                      key={rev.id}
-                      style={{
-                        background: '#0d061c',
-                        border: '1px solid rgba(74, 33, 165, 0.5)',
-                        borderRadius: '14px',
-                        padding: '1rem 1.2rem',
-                      }}
-                    >
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.4rem' }}>
-                        <strong style={{ color: '#ffffff', fontSize: '0.88rem' }}>{rev.usuario_nombre}</strong>
-                        <span style={{ display: 'inline-flex', gap: '0.15rem' }}>
-                          {[1, 2, 3, 4, 5].map((n) => (
-                            <Star
-                              key={n}
-                              size={13}
-                              fill={n <= rev.calificacion ? '#fbbf24' : 'transparent'}
-                              color={n <= rev.calificacion ? '#fbbf24' : '#475569'}
-                            />
-                          ))}
-                        </span>
-                      </div>
-                      {rev.comentario && (
-                        <p style={{ margin: 0, color: '#cbd5e1', fontSize: '0.85rem', lineHeight: 1.55 }}>
-                          {rev.comentario}
-                        </p>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
-      ) : needsPin ? (
-        /* =========================================================
-           VISTA 2: DESBLOQUEO DE COHORTE CON PIN (VERIFICADO EN SERVIDOR)
-           ========================================================= */
-        <div
-          className="amber-inner-container"
-          style={{ maxWidth: 500, margin: '0 auto', padding: '5rem 1.5rem', textAlign: 'center' }}
-        >
-          <div
-            style={{
-              background: '#0d061c',
-              border: '1px solid #4a21a5',
-              borderRadius: '20px',
-              padding: '2.4rem 1.8rem',
-            }}
-          >
-            <Lock size={34} color="#a066ff" style={{ marginBottom: '0.7rem' }} />
-            <h2 style={{ fontFamily: "'Outfit', sans-serif", fontSize: '1.75rem', margin: '0 0 0.45rem' }}>
-              Cohorte con Código de Acceso
-            </h2>
-            <p style={{ color: '#94a3b8', fontSize: '0.9rem', marginBottom: '1.25rem' }}>
-              Ingresa el PIN proporcionado por tu instructor para desbloquear <strong>{course.titulo}</strong>.
-            </p>
-            <input
-              type="password"
-              value={pinInput}
-              onChange={(e) => {
-                setPinInput(e.target.value);
-                setPinError(null);
-              }}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') handleVerifyPin();
-              }}
-              placeholder="Código de acceso..."
-              style={{
-                width: '100%',
-                padding: '0.72rem 0.9rem',
-                borderRadius: '12px',
-                border: `1px solid ${pinError ? '#ef4444' : '#4a21a5'}`,
-                background: '#080312',
-                color: '#ffffff',
-                textAlign: 'center',
-                fontSize: '1rem',
-                marginBottom: '0.75rem',
-                outline: 'none',
-              }}
-            />
-            {pinError && (
-              <div style={{ color: '#fca5a5', fontSize: '0.8rem', marginBottom: '0.75rem' }}>
-                {pinError}
-              </div>
-            )}
-            <button
-              type="button"
-              disabled={pinChecking}
-              onClick={handleVerifyPin}
-              style={{
-                width: '100%',
-                padding: '0.85rem',
-                borderRadius: '12px',
-                border: 'none',
-                background: '#a000ff',
-                color: '#ffffff',
-                fontWeight: 700,
-                cursor: 'pointer',
-                boxShadow: '0 4px 16px rgba(160, 0, 255, 0.4)',
-              }}
-            >
-              {pinChecking ? 'Verificando en servidor...' : 'Desbloquear Curso'}
-            </button>
-          </div>
-        </div>
-      ) : (
-        /* =========================================================
-           VISTA 3: AULA VIRTUAL RESPONSIVA
-           ========================================================= */
-        <>
-          {isStaff && courseGov.estado_curso !== 'publicado' && (
-            <div style={{ maxWidth: 1380, margin: '1.2rem auto -1rem', padding: '0 1.5rem' }}>
-              <div
-                style={{
-                  padding: '0.65rem 1.1rem',
-                  borderRadius: '10px',
-                  background: 'rgba(245, 158, 11, 0.16)',
-                  border: '1px solid rgba(245, 158, 11, 0.45)',
-                  color: '#fde68a',
-                  fontSize: '0.82rem',
-                  fontWeight: 700,
-                }}
-              >
-                VISTA PREVIA DE ADMINISTRADOR — Este curso está en estado{' '}
-                <strong>{courseGov.estado_curso.toUpperCase()}</strong>.
-              </div>
-            </div>
-          )}
-
-          <div className="cp-course-classroom-grid">
-            {/* Barra móvil para abrir/cerrar temario */}
-            <div className="cp-mobile-syllabus-bar">
-              <div>
-                <div style={{ fontSize: '0.72rem', color: '#a066ff', fontWeight: 800 }}>
-                  PROGRESO: {progressPercent}% ({earnedPoints}/{totalPoints} pts)
-                </div>
-                <div style={{ fontSize: '0.9rem', fontWeight: 700, color: '#ffffff' }}>
-                  {course.titulo}
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setMobileSyllabusOpen((o) => !o)}
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '0.4rem',
-                  padding: '0.5rem 0.9rem',
-                  borderRadius: '10px',
-                  border: '1px solid #a066ff',
-                  background: 'rgba(160, 0, 255, 0.2)',
-                  color: '#ffffff',
-                  fontWeight: 700,
-                  fontSize: '0.8rem',
-                  cursor: 'pointer',
-                  flexShrink: 0,
-                }}
-              >
-                {mobileSyllabusOpen ? <X size={15} /> : <Menu size={15} />}
-                {mobileSyllabusOpen ? 'Ocultar Temario' : 'Ver Temario'}
-              </button>
-            </div>
-
-            {/* SIDEBAR DE TEMARIO Y PROGRESO PONDERADO */}
-            <aside className={`cp-course-sidebar ${mobileSyllabusOpen ? '' : 'mobile-collapsed'}`}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.9rem' }}>
-                <Link
-                  href="/cursos"
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '0.4rem',
-                    color: '#a066ff',
-                    fontSize: '0.8rem',
-                    fontWeight: 700,
-                    textDecoration: 'none',
-                    fontFamily: "'Outfit', sans-serif",
-                  }}
-                >
-                  <ArrowLeft size={14} /> Catálogo
-                </Link>
-
-                <button
-                  type="button"
-                  onClick={() => setViewMode('overview')}
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '0.3rem',
-                    background: 'none',
-                    border: 'none',
-                    color: '#94a3b8',
-                    fontSize: '0.76rem',
-                    fontWeight: 600,
-                    cursor: 'pointer',
-                  }}
-                >
-                  <Info size={13} /> Ficha del curso
-                </button>
-              </div>
-
-              <h2
-                style={{
-                  fontFamily: "'Outfit', sans-serif",
-                  fontSize: '1.3rem',
-                  fontWeight: 800,
-                  color: '#ffffff',
-                  margin: '0 0 0.85rem 0',
-                  lineHeight: 1.25,
-                }}
-              >
-                {course.titulo}
-              </h2>
-
-              {/* Barra de Progreso Ponderado por Puntos */}
-              <div
-                style={{
-                  marginBottom: '1rem',
-                  padding: '0.9rem 1rem',
-                  borderRadius: '12px',
-                  background: 'rgba(160, 102, 255, 0.08)',
-                  border: '1px solid #4a21a5',
-                }}
-              >
+                {/* Metadatos clave en 1 fila */}
                 <div
                   style={{
                     display: 'flex',
-                    justifyContent: 'space-between',
+                    flexWrap: 'wrap',
                     alignItems: 'center',
-                    fontSize: '0.78rem',
+                    gap: '1.1rem',
+                    fontSize: '0.85rem',
                     color: '#cbd5e1',
-                    marginBottom: '0.4rem',
-                    fontFamily: "'Outfit', sans-serif",
+                    marginBottom: '1.5rem',
                   }}
                 >
-                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem', fontWeight: 700, color: '#a066ff' }}>
-                    <Award size={14} color="#a066ff" /> Progreso Ponderado
+                  {reviews.length > 0 && (
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.3rem', color: '#fbbf24', fontWeight: 700 }}>
+                      <Star size={15} fill="#fbbf24" color="#fbbf24" />
+                      {avgRating.toFixed(1)}
+                      <span style={{ color: '#94a3b8', fontWeight: 400 }}>({reviews.length} reseñas)</span>
+                    </span>
+                  )}
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
+                    <Users size={15} color="#94a3b8" /> {course.total_inscritos || 0} estudiantes
                   </span>
-                  <strong style={{ color: '#ffffff' }}>{progressPercent}%</strong>
-                </div>
-                <div
-                  style={{
-                    height: 8,
-                    borderRadius: 999,
-                    background: 'rgba(255,255,255,0.08)',
-                    overflow: 'hidden',
-                    marginBottom: '0.4rem',
-                  }}
-                >
-                  <div
+                  <span
                     style={{
-                      height: '100%',
-                      width: `${progressPercent}%`,
-                      background:
-                        progressPercent >= courseGov.porcentaje_minimo_certificado
-                          ? 'linear-gradient(90deg, #10b981, #34d399)'
-                          : 'linear-gradient(90deg, #7928ca, #a000ff)',
-                      transition: 'width 0.35s ease',
+                      padding: '0.2rem 0.65rem',
+                      borderRadius: '999px',
+                      background: 'rgba(255,255,255,0.06)',
+                      border: '1px solid var(--ac-border)',
+                      fontSize: '0.76rem',
+                      fontWeight: 600,
+                      textTransform: 'capitalize',
                     }}
-                  />
+                  >
+                    Nivel {course.nivel || 'intermedio'}
+                  </span>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
+                    <Clock size={15} color="#94a3b8" />
+                    {courseGov.horas_curriculares > 0
+                      ? `${courseGov.horas_curriculares} horas`
+                      : `${Math.max(1, Math.round(totalDurationMins / 60))}h estimadas`}
+                  </span>
                 </div>
-                <div style={{ fontSize: '0.72rem', color: '#94a3b8', textAlign: 'right', fontFamily: "'Outfit', sans-serif" }}>
-                  <strong>{earnedPoints}</strong> / {totalPoints} pts obtenidos
+
+                {/* Mini fila de instructor */}
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.7rem' }}>
+                  <span className="ac-avatar" style={{ width: 34, height: 34, fontSize: '0.78rem' }}>
+                    {getInitials(courseGov.instructor_nombre)}
+                  </span>
+                  <div>
+                    <div style={{ fontSize: '0.86rem', color: '#ffffff', fontWeight: 600 }}>
+                      Impartido por {courseGov.instructor_nombre}
+                    </div>
+                    <div style={{ fontSize: '0.76rem', color: '#94a3b8' }}>
+                      {courseGov.instructor_rol}
+                    </div>
+                  </div>
                 </div>
               </div>
 
-              {/* Botón de Certificado Oficial cuando alcanza el % mínimo */}
-              {canEarnCert && (
-                <div
-                  style={{
-                    marginBottom: '1.2rem',
-                    padding: '0.9rem',
-                    borderRadius: '12px',
-                    background: 'linear-gradient(135deg, rgba(16, 185, 129, 0.16), rgba(160, 0, 255, 0.18))',
-                    border: '1px solid #10b981',
-                  }}
-                >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.78rem', fontWeight: 800, color: '#6ee7b7', marginBottom: '0.5rem' }}>
-                    <ShieldCheck size={16} /> ¡CERTIFICADO DESBLOQUEADO!
-                  </div>
-                  <button
-                    type="button"
-                    disabled={issuingCert}
-                    onClick={handleIssueCertificate}
+              {/* TARJETA FLOTANTE STICKY A LA DERECHA (ESTILO UDEMY / COURSERA) */}
+              <aside className="ac-landing-sticky">
+                <div style={{ position: 'relative', aspectRatio: '16 / 9', background: '#111420', overflow: 'hidden' }}>
+                  {course.imagen_portada_url ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={course.imagen_portada_url}
+                      alt={course.titulo}
+                      style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                    />
+                  ) : (
+                    <div
+                      style={{
+                        width: '100%',
+                        height: '100%',
+                        background:
+                          'radial-gradient(circle at 75% 25%, rgba(139, 92, 246, 0.35), transparent 60%), #101321',
+                      }}
+                    />
+                  )}
+                  <div
                     style={{
-                      width: '100%',
-                      padding: '0.62rem 0.9rem',
-                      borderRadius: '9px',
-                      border: 'none',
-                      background: 'linear-gradient(90deg, #10b981, #059669)',
-                      color: '#ffffff',
-                      fontWeight: 800,
-                      fontSize: '0.8rem',
-                      cursor: 'pointer',
-                      display: 'inline-flex',
+                      position: 'absolute',
+                      inset: 0,
+                      background: 'linear-gradient(180deg, transparent 25%, rgba(7,8,13,0.75) 100%)',
+                      display: 'flex',
+                      flexDirection: 'column',
                       alignItems: 'center',
                       justifyContent: 'center',
-                      gap: '0.4rem',
+                      gap: '0.5rem',
                     }}
                   >
-                    <Award size={15} />
-                    {issuingCert
-                      ? 'Emitiendo Certificado...'
-                      : certificate
-                        ? 'Ver / Descargar Certificado'
-                        : 'Obtener Certificado Oficial'}
-                  </button>
-                  {certError && (
-                    <div style={{ marginTop: '0.45rem', fontSize: '0.75rem', color: '#fca5a5' }}>
-                      {certError}
+                    <div
+                      style={{
+                        width: 54,
+                        height: 54,
+                        borderRadius: '999px',
+                        background: 'rgba(124, 58, 237, 0.92)',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        boxShadow: '0 10px 30px rgba(124, 58, 237, 0.5)',
+                      }}
+                    >
+                      <Play size={22} fill="#ffffff" color="#ffffff" style={{ marginLeft: 3 }} />
+                    </div>
+                    <span style={{ fontSize: '0.76rem', fontWeight: 600, color: '#e2e8f0' }}>
+                      {flatLessons.length} unidades • {totalPoints} XP
+                    </span>
+                  </div>
+                </div>
+
+                <div style={{ padding: '1.35rem' }}>
+                  {enrollError && (
+                    <div
+                      style={{
+                        marginBottom: '0.9rem',
+                        padding: '0.7rem 0.9rem',
+                        borderRadius: '10px',
+                        background: 'rgba(239, 68, 68, 0.14)',
+                        border: '1px solid rgba(239, 68, 68, 0.4)',
+                        color: '#fca5a5',
+                        fontSize: '0.82rem',
+                      }}
+                    >
+                      {enrollError}
                     </div>
                   )}
+
+                  {isClosedForNew ? (
+                    <div
+                      style={{
+                        padding: '0.85rem 1rem',
+                        borderRadius: '11px',
+                        background: 'rgba(239, 68, 68, 0.12)',
+                        border: '1px solid rgba(239, 68, 68, 0.35)',
+                        color: '#fca5a5',
+                        fontSize: '0.84rem',
+                        fontWeight: 600,
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '0.5rem',
+                        marginBottom: '1rem',
+                      }}
+                    >
+                      <Lock size={16} /> Inscripciones cerradas (Cupo lleno)
+                    </div>
+                  ) : !userSession ? (
+                    <Link href="/" className="ac-btn-primary" style={{ width: '100%', padding: '0.88rem', marginBottom: '1rem' }}>
+                      <LogIn size={16} /> Inicia sesión para empezar
+                    </Link>
+                  ) : enrolled || isStaff ? (
+                    <button
+                      type="button"
+                      onClick={() => setViewMode('classroom')}
+                      className="ac-btn-primary"
+                      style={{ width: '100%', padding: '0.88rem', marginBottom: '1rem' }}
+                    >
+                      <Play size={16} />
+                      {enrolled ? `Continuar Curso (${progressPercent}%)` : 'Entrar al Aula (Staff)'}
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={enrolling}
+                      onClick={handleEnroll}
+                      className="ac-btn-primary"
+                      style={{ width: '100%', padding: '0.88rem', marginBottom: '1rem' }}
+                    >
+                      <Sparkles size={16} />
+                      {enrolling ? 'Inscribiendo...' : 'Inscribirme y Empezar Gratis'}
+                    </button>
+                  )}
+
+                  <div style={{ fontSize: '0.78rem', fontWeight: 700, color: '#ffffff', marginBottom: '0.65rem' }}>
+                    Este curso incluye:
+                  </div>
+                  <ul
+                    style={{
+                      listStyle: 'none',
+                      padding: 0,
+                      margin: 0,
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '0.55rem',
+                      fontSize: '0.82rem',
+                      color: '#94a3b8',
+                    }}
+                  >
+                    <li style={{ display: 'flex', alignItems: 'center', gap: '0.55rem' }}>
+                      <Layers size={14} color="#a78bfa" /> {course.modulos.length} módulos y {flatLessons.length} clases
+                    </li>
+                    {totalLabsInCourse > 0 && (
+                      <li style={{ display: 'flex', alignItems: 'center', gap: '0.55rem' }}>
+                        <FlaskConical size={14} color="#38bdf8" /> {totalLabsInCourse} laboratorio(s) práctico(s) en sandbox
+                      </li>
+                    )}
+                    {totalExamsInCourse > 0 && (
+                      <li style={{ display: 'flex', alignItems: 'center', gap: '0.55rem' }}>
+                        <FileQuestion size={14} color="#c084fc" /> {totalExamsInCourse} examen(es) con calificación automática
+                      </li>
+                    )}
+                    {courseGov.otorga_certificado && (
+                      <li style={{ display: 'flex', alignItems: 'center', gap: '0.55rem' }}>
+                        <Award size={14} color="#10b981" /> Certificado verificable con QR ({courseGov.porcentaje_minimo_certificado}% mín.)
+                      </li>
+                    )}
+                    <li style={{ display: 'flex', alignItems: 'center', gap: '0.55rem' }}>
+                      <Clock size={14} color="#94a3b8" /> Acceso 24/7 a tu propio ritmo
+                    </li>
+                  </ul>
+                </div>
+              </aside>
+            </div>
+          </section>
+
+          {/* CUERPO EDITORIAL DE LA FICHA */}
+          <div className="ac-landing-grid" style={{ paddingTop: '2.5rem', paddingBottom: '4.5rem' }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '2.25rem' }}>
+              {/* LO QUE APRENDERÁS */}
+              {learningOutcomes.length > 0 && (
+                <section
+                  style={{
+                    background: 'var(--ac-surface)',
+                    border: '1px solid var(--ac-border)',
+                    borderRadius: '16px',
+                    padding: '1.6rem 1.75rem',
+                  }}
+                >
+                  <h2 style={{ fontFamily: "'Outfit', sans-serif", fontSize: '1.35rem', margin: '0 0 1.1rem' }}>
+                    Lo que aprenderás
+                  </h2>
+                  <div className="ac-learn-grid">
+                    {learningOutcomes.map((item, i) => (
+                      <div key={i} style={{ display: 'flex', alignItems: 'flex-start', gap: '0.6rem', fontSize: '0.88rem', color: '#cbd5e1', lineHeight: 1.55 }}>
+                        <Check size={16} color="#10b981" style={{ marginTop: 3, flexShrink: 0 }} />
+                        <span>{item}</span>
+                      </div>
+                    ))}
+                  </div>
+                </section>
+              )}
+
+              {/* REQUISITOS PREVIOS */}
+              {courseGov.requisitos_previos && (
+                <section>
+                  <h2 style={{ fontFamily: "'Outfit', sans-serif", fontSize: '1.35rem', margin: '0 0 0.75rem' }}>
+                    Requisitos previos
+                  </h2>
+                  <p style={{ margin: 0, color: '#cbd5e1', fontSize: '0.92rem', lineHeight: 1.65 }}>
+                    {courseGov.requisitos_previos}
+                  </p>
+                </section>
+              )}
+
+              {/* TEMARIO ACORDEÓN */}
+              <section>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: '1rem', flexWrap: 'wrap', gap: '0.5rem' }}>
+                  <h2 style={{ fontFamily: "'Outfit', sans-serif", fontSize: '1.35rem', margin: 0 }}>
+                    Contenido del curso
+                  </h2>
+                  <span style={{ fontSize: '0.82rem', color: '#94a3b8' }}>
+                    {course.modulos.length} módulos · {flatLessons.length} unidades · {totalDurationMins} min totales
+                  </span>
+                </div>
+
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
+                  {course.modulos.map((mod, mIdx) => {
+                    const open = Boolean(expandedModules[mod.id]);
+                    const modMins = mod.lecciones.reduce(
+                      (s, l) => s + Number(l.duracion_estimada_minutos || 10),
+                      0
+                    );
+                    return (
+                      <div
+                        key={mod.id}
+                        style={{
+                          background: 'var(--ac-surface)',
+                          border: '1px solid var(--ac-border)',
+                          borderRadius: '14px',
+                          overflow: 'hidden',
+                        }}
+                      >
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setExpandedModules((prev) => ({ ...prev, [mod.id]: !open }))
+                          }
+                          style={{
+                            width: '100%',
+                            padding: '1rem 1.25rem',
+                            background: 'transparent',
+                            border: 'none',
+                            color: '#ffffff',
+                            display: 'flex',
+                            justifyContent: 'space-between',
+                            alignItems: 'center',
+                            gap: '1rem',
+                            cursor: 'pointer',
+                            textAlign: 'left',
+                          }}
+                        >
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.7rem' }}>
+                            {open ? <ChevronUp size={16} color="#94a3b8" /> : <ChevronDown size={16} color="#94a3b8" />}
+                            <div>
+                              <div style={{ fontSize: '0.7rem', color: '#a78bfa', fontWeight: 700, textTransform: 'uppercase' }}>
+                                Módulo {mIdx + 1}
+                              </div>
+                              <div style={{ fontWeight: 600, fontSize: '0.96rem' }}>{mod.titulo}</div>
+                            </div>
+                          </div>
+                          <span style={{ fontSize: '0.78rem', color: '#94a3b8', whiteSpace: 'nowrap' }}>
+                            {mod.lecciones.length} clases · {modMins} min
+                          </span>
+                        </button>
+
+                        {open && (
+                          <div style={{ borderTop: '1px solid var(--ac-border)', padding: '0.5rem 1.25rem 0.85rem' }}>
+                            {mod.lecciones.map((lec) => {
+                              const fmt = lec.formato_unidad || (lec.tipo === 'examen' ? 'examen' : 'leccion');
+                              return (
+                                <div
+                                  key={lec.id}
+                                  style={{
+                                    padding: '0.58rem 0',
+                                    display: 'flex',
+                                    justifyContent: 'space-between',
+                                    alignItems: 'center',
+                                    gap: '0.75rem',
+                                    fontSize: '0.86rem',
+                                    color: '#cbd5e1',
+                                    borderBottom: '1px solid rgba(255,255,255,0.04)',
+                                  }}
+                                >
+                                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.55rem' }}>
+                                    {fmt === 'laboratorio' ? (
+                                      <FlaskConical size={14} color="#38bdf8" />
+                                    ) : fmt === 'examen' ? (
+                                      <FileQuestion size={14} color="#c084fc" />
+                                    ) : lec.tipo === 'video' ? (
+                                      <Video size={14} color="#a78bfa" />
+                                    ) : (
+                                      <FileText size={14} color="#94a3b8" />
+                                    )}
+                                    {lec.titulo}
+                                  </span>
+                                  <span style={{ fontSize: '0.76rem', color: '#64748b', whiteSpace: 'nowrap' }}>
+                                    {lec.duracion_estimada_minutos || 10} min
+                                  </span>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+
+              {/* INSTRUCTOR */}
+              <section
+                style={{
+                  background: 'var(--ac-surface)',
+                  border: '1px solid var(--ac-border)',
+                  borderRadius: '16px',
+                  padding: '1.5rem',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '1.15rem',
+                  flexWrap: 'wrap',
+                }}
+              >
+                <span className="ac-avatar ac-avatar-lg">
+                  {getInitials(courseGov.instructor_nombre)}
+                </span>
+                <div>
+                  <div style={{ fontSize: '0.72rem', fontWeight: 700, color: '#a78bfa', textTransform: 'uppercase', letterSpacing: '0.08em' }}>
+                    Instructor
+                  </div>
+                  <div style={{ fontFamily: "'Outfit', sans-serif", fontSize: '1.2rem', fontWeight: 700, color: '#ffffff' }}>
+                    {courseGov.instructor_nombre}
+                  </div>
+                  <div style={{ fontSize: '0.85rem', color: '#94a3b8' }}>
+                    {courseGov.instructor_rol} · CodePulse Academy
+                  </div>
+                </div>
+              </section>
+
+              {/* RESEÑAS */}
+              <section>
+                <h2 style={{ fontFamily: "'Outfit', sans-serif", fontSize: '1.35rem', margin: '0 0 1rem' }}>
+                  Opiniones de estudiantes ({reviews.length})
+                </h2>
+                {reviews.length === 0 ? (
+                  <p style={{ color: '#94a3b8', fontSize: '0.9rem' }}>
+                    Todavía no hay reseñas. ¡Inscríbete y comparte tu opinión!
+                  </p>
+                ) : (
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '0.85rem' }}>
+                    {reviews.slice(0, 6).map((rev) => (
+                      <div
+                        key={rev.id}
+                        style={{
+                          background: 'var(--ac-surface)',
+                          border: '1px solid var(--ac-border)',
+                          borderRadius: '14px',
+                          padding: '1.1rem 1.2rem',
+                        }}
+                      >
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.5rem' }}>
+                          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem' }}>
+                            <span className="ac-avatar">{getInitials(rev.usuario_nombre)}</span>
+                            <strong style={{ fontSize: '0.85rem', color: '#ffffff' }}>{rev.usuario_nombre}</strong>
+                          </div>
+                          <span style={{ display: 'inline-flex', gap: 2 }}>
+                            {[1, 2, 3, 4, 5].map((n) => (
+                              <Star
+                                key={n}
+                                size={12}
+                                fill={n <= rev.calificacion ? '#fbbf24' : 'transparent'}
+                                color={n <= rev.calificacion ? '#fbbf24' : '#475569'}
+                              />
+                            ))}
+                          </span>
+                        </div>
+                        {rev.comentario && (
+                          <p style={{ margin: 0, color: '#cbd5e1', fontSize: '0.85rem', lineHeight: 1.55 }}>
+                            {rev.comentario}
+                          </p>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </section>
+            </div>
+
+            <div />
+          </div>
+        </div>
+      </DashboardComponent>
+    );
+  }
+
+  // =========================================================
+  // RENDER: BLOQUEO DE PIN (VERIFICADO EN SERVIDOR)
+  // =========================================================
+  if (needsPin) {
+    return (
+      <DashboardComponent allowPublic>
+        <div className="ac-page-bg">
+          <div className="ac-container" style={{ maxWidth: 460, paddingTop: '5.5rem', textAlign: 'center' }}>
+            <div
+              style={{
+                background: 'var(--ac-surface)',
+                border: '1px solid var(--ac-border-strong)',
+                borderRadius: '20px',
+                padding: '2.4rem 1.8rem',
+              }}
+            >
+              <Lock size={32} color="#a78bfa" style={{ marginBottom: '0.7rem' }} />
+              <h2 style={{ fontFamily: "'Outfit', sans-serif", fontSize: '1.6rem', margin: '0 0 0.45rem' }}>
+                Cohorte con Código de Acceso
+              </h2>
+              <p style={{ color: '#94a3b8', fontSize: '0.88rem', marginBottom: '1.25rem' }}>
+                Ingresa el PIN de tu instructor para entrar a <strong>{course.titulo}</strong>.
+              </p>
+              <input
+                type="password"
+                value={pinInput}
+                onChange={(e) => {
+                  setPinInput(e.target.value);
+                  setPinError(null);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') handleVerifyPin();
+                }}
+                placeholder="Código de acceso..."
+                className="ac-search-input"
+                style={{ paddingLeft: '1rem', textAlign: 'center', marginBottom: '0.75rem' }}
+              />
+              {pinError && (
+                <div style={{ color: '#fca5a5', fontSize: '0.8rem', marginBottom: '0.75rem' }}>
+                  {pinError}
+                </div>
+              )}
+              <button
+                type="button"
+                disabled={pinChecking}
+                onClick={handleVerifyPin}
+                className="ac-btn-primary"
+                style={{ width: '100%', padding: '0.82rem' }}
+              >
+                {pinChecking ? 'Verificando...' : 'Desbloquear Curso'}
+              </button>
+            </div>
+          </div>
+        </div>
+      </DashboardComponent>
+    );
+  }
+
+  // =========================================================
+  // RENDER: COURSE PLAYER INMERSIVO (MODO TEATRO / PLATZI / FRONTEND MASTERS)
+  // =========================================================
+  const heroVideoInfo = heroVideoBlock ? getVideoEmbedUrl(heroVideoBlock.mediaUrl || '') : null;
+
+  return (
+    <div className="ac-player-root">
+      {/* HEADER COMPACTO EXCLUSIVO DEL PLAYER (SIN NAVBAR GIGANTE NI FOOTER) */}
+      <header className="ac-player-topbar">
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.85rem', minWidth: 0 }}>
+          <Link
+            href="/cursos"
+            className="ac-btn-ghost"
+            style={{ padding: '0.42rem 0.72rem', fontSize: '0.78rem', flexShrink: 0 }}
+          >
+            <ArrowLeft size={14} /> Cursos
+          </Link>
+
+          <div style={{ minWidth: 0 }}>
+            <div
+              style={{
+                fontFamily: "'Outfit', sans-serif",
+                fontWeight: 700,
+                fontSize: '0.96rem',
+                color: '#ffffff',
+                whiteSpace: 'nowrap',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+              }}
+            >
+              {course.titulo}
+            </div>
+          </div>
+        </div>
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexShrink: 0 }}>
+          {/* Indicador compacto de progreso */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem' }}>
+            <div
+              style={{
+                width: 84,
+                height: 6,
+                borderRadius: 999,
+                background: 'rgba(255,255,255,0.08)',
+                overflow: 'hidden',
+              }}
+            >
+              <div
+                style={{
+                  height: '100%',
+                  width: `${progressPercent}%`,
+                  background: canEarnCert ? '#10b981' : '#8b5cf6',
+                  transition: 'width 0.3s ease',
+                }}
+              />
+            </div>
+            <span style={{ fontSize: '0.78rem', fontWeight: 700, color: '#e2e8f0' }}>
+              {progressPercent}%
+            </span>
+          </div>
+
+          {/* Botón Certificado si aplica */}
+          {canEarnCert && (
+            <button
+              type="button"
+              disabled={issuingCert}
+              onClick={handleIssueCertificate}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '0.38rem',
+                padding: '0.45rem 0.85rem',
+                borderRadius: '9px',
+                border: 'none',
+                background: '#10b981',
+                color: '#052e16',
+                fontWeight: 800,
+                fontSize: '0.76rem',
+                cursor: 'pointer',
+              }}
+            >
+              <Award size={14} />
+              {issuingCert ? 'Emitiendo...' : 'Certificado'}
+            </button>
+          )}
+
+          {/* Info de la ficha */}
+          <button
+            type="button"
+            onClick={() => setViewMode('overview')}
+            className="ac-btn-ghost"
+            style={{ padding: '0.42rem 0.7rem', fontSize: '0.76rem' }}
+            title="Ver ficha del curso"
+          >
+            <Info size={14} />
+          </button>
+
+          {/* Modo Cine (Desktop) / Abrir Temario (Móvil) */}
+          <button
+            type="button"
+            onClick={() => {
+              if (typeof window !== 'undefined' && window.innerWidth <= 1040) {
+                setMobileDrawerOpen((o) => !o);
+              } else {
+                setTheaterMode((t) => !t);
+              }
+            }}
+            className="ac-btn-ghost"
+            style={{ padding: '0.42rem 0.75rem', fontSize: '0.76rem' }}
+            title="Alternar panel de temario / Modo Cine"
+          >
+            {theaterMode ? <PanelRightOpen size={15} /> : <PanelRightClose size={15} />}
+            <span style={{ display: 'inline' }}>Temario</span>
+          </button>
+        </div>
+      </header>
+
+      {isStaff && courseGov.estado_curso !== 'publicado' && (
+        <div
+          style={{
+            padding: '0.5rem 1.25rem',
+            background: 'rgba(245, 158, 11, 0.14)',
+            borderBottom: '1px solid rgba(245, 158, 11, 0.35)',
+            color: '#fde68a',
+            fontSize: '0.78rem',
+            fontWeight: 600,
+            textAlign: 'center',
+          }}
+        >
+          Vista previa de administrador — Estado actual: {courseGov.estado_curso.toUpperCase()}
+        </div>
+      )}
+
+      {certError && (
+        <div
+          style={{
+            padding: '0.55rem 1.25rem',
+            background: 'rgba(239, 68, 68, 0.14)',
+            borderBottom: '1px solid rgba(239, 68, 68, 0.35)',
+            color: '#fca5a5',
+            fontSize: '0.8rem',
+            textAlign: 'center',
+          }}
+        >
+          {certError}
+        </div>
+      )}
+
+      {/* CUERPO PRINCIPAL DEL PLAYER */}
+      <div className={`ac-player-layout ${theaterMode ? 'theater-mode' : ''}`}>
+        {/* COLUMNA PRINCIPAL: ESCENARIO VIDEO + CONTENIDO + PESTAÑAS */}
+        <main className="ac-player-main">
+          {activeItem ? (
+            <>
+              {/* ESCENARIO DE VIDEO 16:9 PROTAGONISTA (SI LA CLASE TIENE VIDEO) */}
+              {heroVideoBlock && heroVideoInfo && (
+                <div className="ac-player-stage">
+                  <div className="ac-player-stage-inner">
+                    <div
+                      style={{
+                        position: 'relative',
+                        width: '100%',
+                        paddingTop: heroVideoInfo.kind === 'empty' ? '0' : '56.25%',
+                        borderRadius: '14px',
+                        overflow: 'hidden',
+                        background: '#080a10',
+                        border: '1px solid var(--ac-border)',
+                      }}
+                    >
+                      {heroVideoInfo.kind === 'empty' ? (
+                        <div
+                          style={{
+                            padding: '4.25rem 1.5rem',
+                            textAlign: 'center',
+                            background:
+                              'radial-gradient(circle at 50% 0%, rgba(124, 58, 237, 0.16), transparent 65%), #090b12',
+                          }}
+                        >
+                          <Video size={34} color="#a78bfa" style={{ marginBottom: '0.7rem' }} />
+                          <div style={{ fontFamily: "'Outfit', sans-serif", fontWeight: 700, fontSize: '1.15rem', marginBottom: '0.35rem' }}>
+                            Video de clase próximamente disponible
+                          </div>
+                          <div style={{ fontSize: '0.85rem', color: '#94a3b8' }}>
+                            {heroVideoBlock.caption || 'Mientras tanto puedes estudiar los apuntes y código debajo.'}
+                          </div>
+                        </div>
+                      ) : heroVideoInfo.kind === 'iframe' ? (
+                        <iframe
+                          src={heroVideoInfo.src}
+                          title={activeItem.lesson.titulo}
+                          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                          allowFullScreen
+                          style={{
+                            position: 'absolute',
+                            inset: 0,
+                            width: '100%',
+                            height: '100%',
+                            border: 'none',
+                          }}
+                        />
+                      ) : (
+                        <video
+                          src={heroVideoInfo.src}
+                          controls
+                          style={{
+                            position: 'absolute',
+                            inset: 0,
+                            width: '100%',
+                            height: '100%',
+                            objectFit: 'contain',
+                            background: '#000',
+                          }}
+                        />
+                      )}
+                    </div>
+                  </div>
                 </div>
               )}
 
-              {/* Módulos y Unidades */}
-              <div
-                style={{
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: '1rem',
-                  maxHeight: '54vh',
-                  overflowY: 'auto',
-                }}
-              >
-                {course.modulos.map((mod, mIdx) => (
-                  <div key={mod.id}>
+              {/* CONTENIDO DE LA CLASE + PESTAÑAS */}
+              <div className="ac-player-content-wrap">
+                {/* Cabecera limpia de la unidad */}
+                <div
+                  style={{
+                    display: 'flex',
+                    flexWrap: 'wrap',
+                    alignItems: 'flex-start',
+                    justifyContent: 'space-between',
+                    gap: '1rem',
+                    marginBottom: '1.25rem',
+                  }}
+                >
+                  <div>
                     <div
                       style={{
-                        fontFamily: "'Outfit', sans-serif",
-                        fontSize: '0.8rem',
+                        fontSize: '0.74rem',
                         fontWeight: 700,
-                        letterSpacing: '0.06em',
+                        letterSpacing: '0.08em',
                         textTransform: 'uppercase',
-                        color: '#a066ff',
-                        marginBottom: '0.45rem',
+                        color: '#a78bfa',
+                        marginBottom: '0.3rem',
                       }}
                     >
-                      {mod.titulo}
+                      {activeItem.modTitle} · Clase {currentFlatIdx + 1} de {flatLessons.length}
                     </div>
-
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
-                      {mod.lecciones.map((lec, lIdx) => {
-                        const fIdx = flatLessons.findIndex(
-                          (f) => f.modIdx === mIdx && f.lecIdx === lIdx
-                        );
-                        const flatRef = flatLessons[fIdx];
-                        if (!flatRef) return null;
-
-                        const isCurrent = fIdx === currentFlatIdx;
-                        const rec = recordsByKey[flatRef.unitKey];
-                        const isDone = isUnitAccredited(flatRef.unitKey);
-                        const isPending = rec?.estado === 'pendiente_revision';
-                        const isSeqLocked = isUnitSeqLocked(fIdx);
-
-                        const badge =
-                          flatRef.unitFormat === 'examen'
-                            ? { label: 'EXAMEN', color: '#a066ff', bg: 'rgba(160,102,255,0.18)' }
-                            : flatRef.unitFormat === 'laboratorio'
-                              ? { label: 'LAB', color: '#67e8f9', bg: 'rgba(34,211,238,0.18)' }
-                              : null;
-
-                        return (
-                          <button
-                            key={lec.id}
-                            type="button"
-                            disabled={isSeqLocked}
-                            title={
-                              isSeqLocked
-                                ? 'Acredita la unidad anterior para desbloquear esta sección'
-                                : undefined
-                            }
-                            onClick={() => {
-                              if (isSeqLocked) return;
-                              setCurrentFlatIdx(fIdx);
-                              setMobileSyllabusOpen(false);
-                              window.scrollTo({ top: 0, behavior: 'smooth' });
-                            }}
-                            style={{
-                              display: 'flex',
-                              alignItems: 'center',
-                              justifyContent: 'space-between',
-                              gap: '0.5rem',
-                              textAlign: 'left',
-                              padding: '0.62rem 0.75rem',
-                              borderRadius: '10px',
-                              border: isCurrent
-                                ? '1px solid #a066ff'
-                                : '1px solid rgba(74, 33, 165, 0.35)',
-                              background: isCurrent
-                                ? 'rgba(160, 102, 255, 0.16)'
-                                : 'transparent',
-                              color: isSeqLocked
-                                ? '#64748b'
-                                : isCurrent
-                                  ? '#ffffff'
-                                  : '#cbd5e1',
-                              cursor: isSeqLocked ? 'not-allowed' : 'pointer',
-                              opacity: isSeqLocked ? 0.62 : 1,
-                              fontFamily: "'Outfit', sans-serif",
-                              transition: 'all 0.15s ease',
-                            }}
-                          >
-                            <span
-                              style={{
-                                display: 'inline-flex',
-                                alignItems: 'center',
-                                gap: '0.45rem',
-                                fontSize: '0.82rem',
-                                fontWeight: isCurrent ? 700 : 500,
-                                minWidth: 0,
-                              }}
-                            >
-                              {isDone ? (
-                                <CheckCircle2 size={15} color="#10b981" style={{ flexShrink: 0 }} />
-                              ) : isSeqLocked ? (
-                                <Lock size={14} color="#64748b" style={{ flexShrink: 0 }} />
-                              ) : isPending ? (
-                                <Clock size={15} color="#fbbf24" style={{ flexShrink: 0 }} />
-                              ) : (
-                                <Circle size={15} color="#64748b" style={{ flexShrink: 0 }} />
-                              )}
-                              {badge && (
-                                <span
-                                  style={{
-                                    padding: '0.08rem 0.35rem',
-                                    borderRadius: '4px',
-                                    background: badge.bg,
-                                    color: badge.color,
-                                    fontFamily: 'monospace',
-                                    fontSize: '0.62rem',
-                                    fontWeight: 800,
-                                    flexShrink: 0,
-                                  }}
-                                >
-                                  {badge.label}
-                                </span>
-                              )}
-                              <span
-                                style={{
-                                  overflow: 'hidden',
-                                  textOverflow: 'ellipsis',
-                                  whiteSpace: 'nowrap',
-                                }}
-                              >
-                                {lec.titulo}
-                              </span>
-                            </span>
-                            <span
-                              style={{
-                                fontSize: '0.68rem',
-                                fontWeight: 700,
-                                color: isDone ? '#6ee7b7' : '#a066ff',
-                                flexShrink: 0,
-                              }}
-                            >
-                              +{flatRef.pesoPuntos}p
-                            </span>
-                          </button>
-                        );
-                      })}
-                    </div>
+                    <h1
+                      style={{
+                        fontFamily: "'Outfit', sans-serif",
+                        fontSize: 'clamp(1.45rem, 2.8vw, 1.95rem)',
+                        fontWeight: 800,
+                        letterSpacing: '-0.02em',
+                        margin: 0,
+                        color: '#ffffff',
+                        lineHeight: 1.2,
+                      }}
+                    >
+                      {activeItem.lesson.titulo}
+                    </h1>
                   </div>
-                ))}
-              </div>
-            </aside>
 
-            {/* HOJA PRINCIPAL DE UNIDAD + COMUNIDAD */}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem', minWidth: 0 }}>
-              <section
-                className={`cms-page-sheet ${
-                  activeItem?.lesson.configuracion_pagina?.maxWidth === 'wide'
-                    ? 'wide'
-                    : activeItem?.lesson.configuracion_pagina?.maxWidth === 'full'
-                      ? 'full'
-                      : ''
-                } ${
-                  activeItem?.lesson.configuracion_pagina?.pattern === 'grid'
-                    ? 'pattern-grid'
-                    : activeItem?.lesson.configuracion_pagina?.pattern === 'dots'
-                      ? 'pattern-dots'
-                      : ''
-                }`}
-                style={{
-                  margin: 0,
-                  maxWidth: '100%',
-                  backgroundColor:
-                    activeItem?.lesson.configuracion_pagina?.sheetBg || '#0b0617',
-                  borderColor:
-                    activeItem?.lesson.configuracion_pagina?.accentBorder ||
-                    'rgba(168, 85, 247, 0.22)',
-                  minWidth: 0,
-                }}
-              >
-                {activeItem ? (
-                  <>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexWrap: 'wrap' }}>
+                    <span
+                      style={{
+                        padding: '0.35rem 0.7rem',
+                        borderRadius: '999px',
+                        background: 'var(--ac-accent-soft)',
+                        color: '#c4b5fd',
+                        fontSize: '0.76rem',
+                        fontWeight: 700,
+                      }}
+                    >
+                      +{activeItem.pesoPuntos} XP
+                    </span>
+
+                    {activeItem.unitFormat === 'leccion' && (
+                      <button
+                        type="button"
+                        disabled={!allActivitiesSolved && !isUnitAccredited(activeItem.unitKey)}
+                        onClick={() => toggleLessonComplete(activeItem)}
+                        className={isUnitAccredited(activeItem.unitKey) ? 'ac-btn-ghost' : 'ac-btn-primary'}
+                        style={{
+                          padding: '0.52rem 1rem',
+                          fontSize: '0.8rem',
+                          ...(isUnitAccredited(activeItem.unitKey)
+                            ? { borderColor: 'rgba(16, 185, 129, 0.45)', color: '#34d399' }
+                            : {}),
+                        }}
+                      >
+                        {!allActivitiesSolved && !isUnitAccredited(activeItem.unitKey) ? (
+                          <>
+                            <Lock size={14} /> Resuelve las actividades ({solvedCountInActive}/{requiredActivityBlocks.length})
+                          </>
+                        ) : isUnitAccredited(activeItem.unitKey) ? (
+                          <>
+                            <CheckCircle2 size={15} /> Completada
+                          </>
+                        ) : (
+                          <>
+                            <CheckCircle2 size={15} /> Marcar como vista
+                          </>
+                        )}
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {/* PESTAÑAS LIMPIAS DEL PLAYER */}
+                <div className="ac-tabs-bar">
+                  <button
+                    type="button"
+                    onClick={() => setPlayerTab('notes_content')}
+                    className={`ac-tab-btn ${playerTab === 'notes_content' ? 'active' : ''}`}
+                  >
+                    <BookOpen size={15} />
+                    {activeItem.unitFormat === 'examen'
+                      ? 'Evaluación'
+                      : activeItem.unitFormat === 'laboratorio'
+                        ? 'Laboratorio Práctico'
+                        : 'Apuntes y Contenido'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPlayerTab('comments')}
+                    className={`ac-tab-btn ${playerTab === 'comments' ? 'active' : ''}`}
+                  >
+                    <MessageSquare size={15} /> Dudas y Aportes ({comments.length})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPlayerTab('personal_notes')}
+                    className={`ac-tab-btn ${playerTab === 'personal_notes' ? 'active' : ''}`}
+                  >
+                    <StickyNote size={15} /> Mis Notas
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPlayerTab('review')}
+                    className={`ac-tab-btn ${playerTab === 'review' ? 'active' : ''}`}
+                  >
+                    <Star size={15} /> Calificar
+                  </button>
+                </div>
+
+                {/* TAB 1: CONTENIDO / EXAMEN / LAB */}
+                {playerTab === 'notes_content' && (
+                  <div className="ac-prose-sheet">
                     {activeItem.unitFormat === 'examen' ? (
                       <StudentExamRunner
                         courseSlug={slug}
@@ -1815,571 +1843,554 @@ export default function CourseStudentViewerPage() {
                       />
                     ) : (
                       <>
-                        {/* Cabecera de Lección */}
-                        <div
-                          style={{
-                            display: 'flex',
-                            flexWrap: 'wrap',
-                            alignItems: 'center',
-                            justifyContent: 'space-between',
-                            gap: '0.75rem',
-                            paddingBottom: '1.15rem',
-                            marginBottom: '1.75rem',
-                            borderBottom: '1px solid rgba(168, 85, 247, 0.18)',
-                          }}
-                        >
-                          <div>
-                            <span
-                              style={{
-                                fontFamily: 'monospace',
-                                fontSize: '0.74rem',
-                                color: '#c084fc',
-                                letterSpacing: '0.12em',
-                                textTransform: 'uppercase',
-                              }}
-                            >
-                              {activeItem.modTitle}
-                            </span>
-                            <h1
-                              style={{
-                                fontFamily: "'Outfit', sans-serif",
-                                fontSize: '1.75rem',
-                                fontWeight: 800,
-                                color: '#ffffff',
-                                margin: '0.2rem 0 0 0',
-                              }}
-                            >
-                              {activeItem.lesson.titulo}
-                            </h1>
-                          </div>
-
-                          <div
-                            style={{
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              flexWrap: 'wrap',
-                              gap: '0.85rem',
-                              fontSize: '0.8rem',
-                              color: '#cbd5e1',
-                              fontFamily: "'Outfit', sans-serif",
-                            }}
-                          >
-                            <span
-                              style={{
-                                padding: '0.22rem 0.65rem',
-                                borderRadius: '999px',
-                                background: 'rgba(160, 102, 255, 0.16)',
-                                border: '1px solid #4a21a5',
-                                color: '#a066ff',
-                                fontWeight: 700,
-                                fontSize: '0.74rem',
-                              }}
-                            >
-                              Valor: +{activeItem.pesoPuntos} pts
-                            </span>
-                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}>
-                              <BookOpen size={14} color="#a066ff" />
-                              {activeItem.lesson.tipo.toUpperCase()}
-                            </span>
-                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}>
-                              <Clock size={14} color="#a066ff" />
-                              {activeItem.lesson.duracion_estimada_minutos} min
-                            </span>
-                          </div>
-                        </div>
-
                         {requiredActivityBlocks.length > 0 && !isUnitAccredited(activeItem.unitKey) && (
                           <div
                             style={{
-                              marginBottom: '1.4rem',
-                              padding: '0.75rem 1.1rem',
-                              borderRadius: '10px',
+                              marginBottom: '1.35rem',
+                              padding: '0.8rem 1.05rem',
+                              borderRadius: '12px',
                               background: allActivitiesSolved
-                                ? 'rgba(16, 185, 129, 0.12)'
-                                : 'rgba(147, 51, 234, 0.12)',
+                                ? 'rgba(16, 185, 129, 0.1)'
+                                : 'rgba(139, 92, 246, 0.1)',
                               border: `1px solid ${
                                 allActivitiesSolved
-                                  ? 'rgba(16, 185, 129, 0.4)'
-                                  : 'rgba(168, 85, 247, 0.35)'
+                                  ? 'rgba(16, 185, 129, 0.35)'
+                                  : 'rgba(139, 92, 246, 0.3)'
                               }`,
-                              fontSize: '0.83rem',
-                              color: allActivitiesSolved ? '#6ee7b7' : '#e9d5ff',
+                              fontSize: '0.84rem',
+                              color: allActivitiesSolved ? '#6ee7b7' : '#ddd6fe',
                               display: 'flex',
                               justifyContent: 'space-between',
-                              alignItems: 'center',
                               flexWrap: 'wrap',
                               gap: '0.5rem',
                             }}
                           >
                             <span>
-                              Actividades prácticas de esta lección:{' '}
+                              Actividades de comprobación:{' '}
                               <strong>
-                                {solvedCountInActive} / {requiredActivityBlocks.length} resueltas
+                                {solvedCountInActive} de {requiredActivityBlocks.length} resueltas
                               </strong>
                             </span>
                             {!allActivitiesSolved && (
-                              <span style={{ fontSize: '0.76rem', color: '#cbd5e1' }}>
-                                Resuélvelas para desbloquear los +{activeItem.pesoPuntos} pts
+                              <span style={{ color: '#94a3b8' }}>
+                                Completa los retos para acreditar +{activeItem.pesoPuntos} XP
                               </span>
                             )}
                           </div>
                         )}
 
-                        <div className="cms-blocks-flow" style={{ gap: '1.25rem' }}>
-                          {activeLessonBlocks.map((block) => (
-                            <div
-                              key={block.id}
-                              className={`cms-flow-w-${block.style?.boxWidth || 100}`}
-                            >
-                              <CmsBlockRenderer
-                                block={block}
-                                onActivitySolved={handleMarkBlockSolved}
-                              />
-                            </div>
-                          ))}
-                        </div>
-                      </>
-                    )}
-
-                    {/* Navegación Inferior (respeta bloqueo secuencial) */}
-                    <div
-                      style={{
-                        marginTop: '3rem',
-                        paddingTop: '1.5rem',
-                        borderTop: '1px solid rgba(168, 85, 247, 0.2)',
-                        display: 'flex',
-                        flexWrap: 'wrap',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        gap: '1rem',
-                      }}
-                    >
-                      <button
-                        type="button"
-                        disabled={currentFlatIdx === 0}
-                        onClick={() => {
-                          setCurrentFlatIdx((i) => Math.max(0, i - 1));
-                          window.scrollTo({ top: 0, behavior: 'smooth' });
-                        }}
-                        style={{
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: '0.45rem',
-                          padding: '0.65rem 1.15rem',
-                          borderRadius: '10px',
-                          border: '1px solid rgba(255,255,255,0.14)',
-                          background: 'rgba(255,255,255,0.04)',
-                          color: currentFlatIdx === 0 ? '#475569' : '#e2e8f0',
-                          fontWeight: 700,
-                          cursor: currentFlatIdx === 0 ? 'not-allowed' : 'pointer',
-                        }}
-                      >
-                        <ArrowLeft size={15} /> Anterior
-                      </button>
-
-                      {activeItem.unitFormat === 'leccion' && (
-                        <button
-                          type="button"
-                          disabled={!allActivitiesSolved && !isUnitAccredited(activeItem.unitKey)}
-                          onClick={() => toggleLessonComplete(activeItem)}
-                          style={{
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: '0.5rem',
-                            padding: '0.7rem 1.35rem',
-                            borderRadius: '10px',
-                            border: isUnitAccredited(activeItem.unitKey)
-                              ? '1px solid #10b981'
-                              : '1px solid rgba(168, 85, 247, 0.5)',
-                            background: isUnitAccredited(activeItem.unitKey)
-                              ? 'rgba(16, 185, 129, 0.16)'
-                              : !allActivitiesSolved
-                                ? 'rgba(255,255,255,0.05)'
-                                : 'rgba(147, 51, 234, 0.22)',
-                            color: isUnitAccredited(activeItem.unitKey)
-                              ? '#6ee7b7'
-                              : !allActivitiesSolved
-                                ? '#64748b'
-                                : '#ffffff',
-                            fontWeight: 700,
-                            cursor:
-                              !allActivitiesSolved && !isUnitAccredited(activeItem.unitKey)
-                                ? 'not-allowed'
-                                : 'pointer',
-                          }}
-                        >
-                          {!allActivitiesSolved && !isUnitAccredited(activeItem.unitKey) ? (
-                            <>
-                              <Lock size={15} /> Completa las actividades primero
-                            </>
-                          ) : (
-                            <>
-                              <CheckCircle2 size={16} />
-                              {isUnitAccredited(activeItem.unitKey)
-                                ? `Acreditada (+${activeItem.pesoPuntos} pts)`
-                                : `Completar Lección (+${activeItem.pesoPuntos} pts)`}
-                            </>
-                          )}
-                        </button>
-                      )}
-
-                      <button
-                        type="button"
-                        disabled={isNextDisabled}
-                        title={
-                          isNextDisabled && currentFlatIdx < flatLessons.length - 1
-                            ? 'Acredita esta unidad para desbloquear la siguiente'
-                            : undefined
-                        }
-                        onClick={async () => {
-                          if (isNextDisabled) return;
-                          if (
-                            activeItem.unitFormat === 'leccion' &&
-                            allActivitiesSolved &&
-                            !isUnitAccredited(activeItem.unitKey)
-                          ) {
-                            await saveEvaluationRecord(activeItem, 'completado', 100);
-                          }
-                          setCurrentFlatIdx((i) => Math.min(flatLessons.length - 1, i + 1));
-                          window.scrollTo({ top: 0, behavior: 'smooth' });
-                        }}
-                        style={{
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: '0.45rem',
-                          padding: '0.65rem 1.25rem',
-                          borderRadius: '10px',
-                          border: 'none',
-                          background: isNextDisabled ? 'rgba(255,255,255,0.06)' : '#a000ff',
-                          color: isNextDisabled ? '#64748b' : '#ffffff',
-                          fontWeight: 700,
-                          cursor: isNextDisabled ? 'not-allowed' : 'pointer',
-                          boxShadow: isNextDisabled
-                            ? 'none'
-                            : '0 4px 16px rgba(160, 0, 255, 0.4)',
-                          fontFamily: "'Outfit', sans-serif",
-                        }}
-                      >
-                        {isNextDisabled && currentFlatIdx < flatLessons.length - 1 ? (
-                          <>
-                            <Lock size={14} /> Bloqueado
-                          </>
-                        ) : (
-                          <>
-                            Siguiente <ArrowRight size={15} />
-                          </>
-                        )}
-                      </button>
-                    </div>
-                  </>
-                ) : (
-                  <p style={{ color: '#94a3b8' }}>Este curso aún no contiene unidades.</p>
-                )}
-              </section>
-
-              {/* PANEL INTERACTIVO DE COMUNIDAD: DUDAS, NOTAS PERSONALES Y RESEÑA */}
-              {activeItem && (
-                <section
-                  style={{
-                    background: '#0d061c',
-                    border: '1px solid #4a21a5',
-                    borderRadius: '16px',
-                    padding: '1.4rem 1.5rem',
-                  }}
-                >
-                  <div
-                    style={{
-                      display: 'flex',
-                      flexWrap: 'wrap',
-                      gap: '0.5rem',
-                      marginBottom: '1.25rem',
-                      borderBottom: '1px solid rgba(74, 33, 165, 0.45)',
-                      paddingBottom: '0.85rem',
-                    }}
-                  >
-                    {[
-                      {
-                        id: 'comments',
-                        label: `Dudas y Comentarios (${comments.length})`,
-                        icon: <MessageSquare size={15} />,
-                      },
-                      {
-                        id: 'notes',
-                        label: 'Mis Notas Personales',
-                        icon: <StickyNote size={15} />,
-                      },
-                      {
-                        id: 'review',
-                        label: `Calificar Curso (${reviews.length})`,
-                        icon: <Star size={15} />,
-                      },
-                    ].map((tab) => {
-                      const active = communityTab === tab.id;
-                      return (
-                        <button
-                          key={tab.id}
-                          type="button"
-                          onClick={() => setCommunityTab(tab.id as any)}
-                          style={{
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: '0.4rem',
-                            padding: '0.5rem 0.95rem',
-                            borderRadius: '10px',
-                            border: active ? '1px solid #a066ff' : '1px solid transparent',
-                            background: active ? 'rgba(160, 0, 255, 0.22)' : 'rgba(255,255,255,0.03)',
-                            color: active ? '#ffffff' : '#94a3b8',
-                            fontWeight: 700,
-                            fontSize: '0.82rem',
-                            cursor: 'pointer',
-                          }}
-                        >
-                          {tab.icon} {tab.label}
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  {/* TAB 1: DUDAS Y COMENTARIOS */}
-                  {communityTab === 'comments' && (
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-                      <form onSubmit={handlePostComment} style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
-                        <textarea
-                          rows={2}
-                          value={newComment}
-                          onChange={(e) => setNewComment(e.target.value)}
-                          placeholder={`Escribe una duda técnica o aporte sobre "${activeItem.lesson.titulo}"...`}
-                          style={{
-                            width: '100%',
-                            background: '#080312',
-                            border: '1px solid #4a21a5',
-                            borderRadius: '10px',
-                            padding: '0.8rem 1rem',
-                            color: '#ffffff',
-                            fontSize: '0.88rem',
-                            outline: 'none',
-                            resize: 'vertical',
-                          }}
-                        />
-                        <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-                          <button
-                            type="submit"
-                            disabled={postingComment || newComment.trim().length < 2}
+                        {contentBlocksWithoutHeroVideo.length === 0 ? (
+                          <div
                             style={{
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              gap: '0.4rem',
-                              padding: '0.55rem 1.15rem',
-                              borderRadius: '9px',
-                              border: 'none',
-                              background: '#a000ff',
-                              color: '#ffffff',
-                              fontWeight: 700,
-                              fontSize: '0.82rem',
-                              cursor: 'pointer',
-                              opacity: postingComment || newComment.trim().length < 2 ? 0.55 : 1,
+                              padding: '2rem',
+                              borderRadius: '14px',
+                              background: 'var(--ac-surface)',
+                              border: '1px solid var(--ac-border)',
+                              color: '#94a3b8',
+                              fontSize: '0.9rem',
                             }}
                           >
-                            <Send size={14} /> {postingComment ? 'Publicando...' : 'Publicar Comentario'}
-                          </button>
-                        </div>
-                      </form>
-
-                      {comments.length === 0 ? (
-                        <div style={{ fontSize: '0.85rem', color: '#94a3b8' }}>
-                          Sin preguntas todavía en esta unidad. ¡Inicia la conversación!
-                        </div>
-                      ) : (
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.7rem' }}>
-                          {comments.map((c) => {
-                            const canDelete =
-                              isStaff ||
-                              c.usuario_correo.toLowerCase() ===
-                                (userSession?.correo || '').toLowerCase();
-                            const isCommentStaff =
-                              c.usuario_rol === 'admin' || c.usuario_rol === 'instructor';
-                            return (
+                            Esta clase está centrada en el video superior. Puedes tomar apuntes en la pestaña{' '}
+                            <strong>Mis Notas</strong> o dejar una consulta en <strong>Dudas y Aportes</strong>.
+                          </div>
+                        ) : (
+                          <div className="cms-blocks-flow" style={{ gap: '1.35rem' }}>
+                            {contentBlocksWithoutHeroVideo.map((block) => (
                               <div
-                                key={c.id}
-                                style={{
-                                  padding: '0.9rem 1.05rem',
-                                  borderRadius: '12px',
-                                  background: '#080312',
-                                  border: '1px solid rgba(74, 33, 165, 0.45)',
-                                }}
+                                key={block.id}
+                                className={`cms-flow-w-${block.style?.boxWidth || 100}`}
                               >
-                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.35rem' }}>
-                                  <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.45rem' }}>
-                                    <strong style={{ fontSize: '0.86rem', color: '#ffffff' }}>
-                                      {c.usuario_nombre}
-                                    </strong>
-                                    {isCommentStaff && (
-                                      <span
-                                        style={{
-                                          fontSize: '0.65rem',
-                                          fontWeight: 800,
-                                          padding: '0.1rem 0.45rem',
-                                          borderRadius: '999px',
-                                          background: 'rgba(160, 0, 255, 0.25)',
-                                          border: '1px solid #a066ff',
-                                          color: '#e9d5ff',
-                                        }}
-                                      >
-                                        STAFF
-                                      </span>
-                                    )}
-                                    <span style={{ fontSize: '0.72rem', color: '#64748b' }}>
-                                      {new Date(c.creado_en).toLocaleDateString('es-MX')}
-                                    </span>
-                                  </div>
-                                  {canDelete && (
-                                    <button
-                                      type="button"
-                                      onClick={() => handleDeleteComment(c.id)}
-                                      title="Eliminar comentario"
-                                      style={{
-                                        background: 'none',
-                                        border: 'none',
-                                        color: '#94a3b8',
-                                        cursor: 'pointer',
-                                        padding: 2,
-                                      }}
-                                    >
-                                      <Trash2 size={14} />
-                                    </button>
-                                  )}
-                                </div>
-                                <p style={{ margin: 0, color: '#cbd5e1', fontSize: '0.88rem', lineHeight: 1.55, whiteSpace: 'pre-wrap' }}>
-                                  {c.contenido}
-                                </p>
+                                <CmsBlockRenderer
+                                  block={block}
+                                  onActivitySolved={handleMarkBlockSolved}
+                                />
                               </div>
-                            );
-                          })}
-                        </div>
-                      )}
-                    </div>
-                  )}
+                            ))}
+                          </div>
+                        )}
+                      </>
+                    )}
+                  </div>
+                )}
 
-                  {/* TAB 2: MIS NOTAS PERSONALES */}
-                  {communityTab === 'notes' && (
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
-                      <p style={{ margin: 0, fontSize: '0.82rem', color: '#94a3b8' }}>
-                        Tus notas privadas para <strong>{activeItem.lesson.titulo}</strong> se guardan en tu cuenta.
-                      </p>
-                      <textarea
-                        rows={5}
-                        value={personalNote}
-                        onChange={(e) => setPersonalNote(e.target.value)}
-                        placeholder="Apunta comandos clave, dudas, resúmenes o enlaces de estudio..."
-                        style={{
-                          width: '100%',
-                          background: '#080312',
-                          border: '1px solid #4a21a5',
-                          borderRadius: '10px',
-                          padding: '0.9rem 1rem',
-                          color: '#f8fafc',
-                          fontSize: '0.88rem',
-                          lineHeight: 1.6,
-                          outline: 'none',
-                        }}
-                      />
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                        <span style={{ fontSize: '0.8rem', color: '#6ee7b7' }}>
-                          {noteSavedMsg ? '✔ Nota guardada en tu perfil' : ''}
-                        </span>
-                        <button
-                          type="button"
-                          disabled={savingNote}
-                          onClick={handleSaveNote}
-                          style={{
-                            padding: '0.55rem 1.2rem',
-                            borderRadius: '9px',
-                            border: 'none',
-                            background: '#a000ff',
-                            color: '#ffffff',
-                            fontWeight: 700,
-                            fontSize: '0.82rem',
-                            cursor: 'pointer',
-                          }}
-                        >
-                          {savingNote ? 'Guardando...' : 'Guardar Nota'}
-                        </button>
-                      </div>
-                    </div>
-                  )}
-
-                  {/* TAB 3: CALIFICAR Y RESEÑAR EL CURSO */}
-                  {communityTab === 'review' && (
-                    <form onSubmit={handleSaveReview} style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
-                        <span style={{ fontSize: '0.86rem', color: '#cbd5e1', fontWeight: 600 }}>
-                          Tu calificación:
-                        </span>
-                        {[1, 2, 3, 4, 5].map((starVal) => (
-                          <button
-                            key={starVal}
-                            type="button"
-                            onClick={() => setMyRating(starVal)}
-                            style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 2 }}
-                          >
-                            <Star
-                              size={22}
-                              fill={starVal <= myRating ? '#fbbf24' : 'transparent'}
-                              color={starVal <= myRating ? '#fbbf24' : '#64748b'}
-                            />
-                          </button>
-                        ))}
-                        <span style={{ fontSize: '0.82rem', color: '#fde68a', fontWeight: 700 }}>
-                          {myRating} / 5
-                        </span>
-                      </div>
-
+                {/* TAB 2: DUDAS Y APORTES */}
+                {playerTab === 'comments' && (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '1.15rem' }}>
+                    <form onSubmit={handlePostComment} style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
                       <textarea
                         rows={3}
-                        value={myReviewText}
-                        onChange={(e) => setMyReviewText(e.target.value)}
-                        placeholder="¿Qué te pareció el contenido, los laboratorios y los proyectos del curso?"
-                        style={{
-                          width: '100%',
-                          background: '#080312',
-                          border: '1px solid #4a21a5',
-                          borderRadius: '10px',
-                          padding: '0.85rem 1rem',
-                          color: '#ffffff',
-                          fontSize: '0.88rem',
-                          outline: 'none',
-                        }}
+                        value={newComment}
+                        onChange={(e) => setNewComment(e.target.value)}
+                        placeholder={`Haz una pregunta técnica o comparte un aporte sobre "${activeItem.lesson.titulo}"...`}
+                        className="ac-search-input"
+                        style={{ padding: '0.85rem 1rem', resize: 'vertical' }}
                       />
-
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                        <span style={{ fontSize: '0.8rem', color: '#6ee7b7' }}>
-                          {reviewSavedMsg ? '✔ Reseña publicada correctamente' : ''}
-                        </span>
+                      <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
                         <button
                           type="submit"
-                          disabled={savingReview}
-                          style={{
-                            padding: '0.58rem 1.25rem',
-                            borderRadius: '9px',
-                            border: 'none',
-                            background: '#a000ff',
-                            color: '#ffffff',
-                            fontWeight: 700,
-                            fontSize: '0.82rem',
-                            cursor: 'pointer',
-                          }}
+                          disabled={postingComment || newComment.trim().length < 2}
+                          className="ac-btn-primary"
+                          style={{ padding: '0.58rem 1.15rem', fontSize: '0.82rem' }}
                         >
-                          {savingReview ? 'Guardando...' : 'Publicar Reseña'}
+                          <Send size={14} /> {postingComment ? 'Publicando...' : 'Publicar'}
                         </button>
                       </div>
                     </form>
-                  )}
-                </section>
-              )}
+
+                    {comments.length === 0 ? (
+                      <div style={{ color: '#94a3b8', fontSize: '0.88rem', padding: '1rem 0' }}>
+                        Aún no hay preguntas en esta clase. ¡Sé el primero en participar!
+                      </div>
+                    ) : (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+                        {comments.map((c) => {
+                          const canDelete =
+                            isStaff ||
+                            c.usuario_correo.toLowerCase() ===
+                              (userSession?.correo || '').toLowerCase();
+                          const isCommentStaff =
+                            c.usuario_rol === 'admin' || c.usuario_rol === 'instructor';
+                          return (
+                            <div
+                              key={c.id}
+                              style={{
+                                padding: '1rem 1.15rem',
+                                borderRadius: '14px',
+                                background: 'var(--ac-surface)',
+                                border: '1px solid var(--ac-border)',
+                              }}
+                            >
+                              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.45rem' }}>
+                                <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem' }}>
+                                  <span className="ac-avatar">{getInitials(c.usuario_nombre)}</span>
+                                  <strong style={{ fontSize: '0.86rem', color: '#ffffff' }}>
+                                    {c.usuario_nombre}
+                                  </strong>
+                                  {isCommentStaff && (
+                                    <span
+                                      style={{
+                                        fontSize: '0.66rem',
+                                        fontWeight: 700,
+                                        padding: '0.12rem 0.5rem',
+                                        borderRadius: '999px',
+                                        background: 'var(--ac-accent-soft)',
+                                        color: '#c4b5fd',
+                                      }}
+                                    >
+                                      Instructor
+                                    </span>
+                                  )}
+                                  <span style={{ fontSize: '0.74rem', color: '#64748b' }}>
+                                    {new Date(c.creado_en).toLocaleDateString('es-MX')}
+                                  </span>
+                                </div>
+                                {canDelete && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleDeleteComment(c.id)}
+                                    style={{ background: 'none', border: 'none', color: '#64748b', cursor: 'pointer' }}
+                                  >
+                                    <Trash2 size={14} />
+                                  </button>
+                                )}
+                              </div>
+                              <p style={{ margin: 0, color: '#cbd5e1', fontSize: '0.9rem', lineHeight: 1.6, whiteSpace: 'pre-wrap' }}>
+                                {c.contenido}
+                              </p>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {/* TAB 3: MIS NOTAS PERSONALES */}
+                {playerTab === 'personal_notes' && (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.8rem' }}>
+                    <p style={{ margin: 0, fontSize: '0.84rem', color: '#94a3b8' }}>
+                      Apuntes privados para <strong>{activeItem.lesson.titulo}</strong> (solo visibles para ti).
+                    </p>
+                    <textarea
+                      rows={7}
+                      value={personalNote}
+                      onChange={(e) => setPersonalNote(e.target.value)}
+                      placeholder="Escribe tus apuntes, comandos clave o dudas mientras ves la clase..."
+                      className="ac-search-input"
+                      style={{ padding: '1rem', lineHeight: 1.65 }}
+                    />
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <span style={{ fontSize: '0.82rem', color: '#34d399' }}>
+                        {noteSavedMsg ? '✔ Nota guardada' : ''}
+                      </span>
+                      <button
+                        type="button"
+                        disabled={savingNote}
+                        onClick={handleSaveNote}
+                        className="ac-btn-primary"
+                        style={{ padding: '0.58rem 1.2rem', fontSize: '0.82rem' }}
+                      >
+                        {savingNote ? 'Guardando...' : 'Guardar Apuntes'}
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {/* TAB 4: CALIFICAR CURSO */}
+                {playerTab === 'review' && (
+                  <form onSubmit={handleSaveReview} style={{ display: 'flex', flexDirection: 'column', gap: '0.9rem', maxWidth: 600 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+                      <span style={{ fontSize: '0.88rem', color: '#cbd5e1', fontWeight: 600, marginRight: '0.3rem' }}>
+                        Tu valoración:
+                      </span>
+                      {[1, 2, 3, 4, 5].map((starVal) => (
+                        <button
+                          key={starVal}
+                          type="button"
+                          onClick={() => setMyRating(starVal)}
+                          style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 2 }}
+                        >
+                          <Star
+                            size={24}
+                            fill={starVal <= myRating ? '#fbbf24' : 'transparent'}
+                            color={starVal <= myRating ? '#fbbf24' : '#475569'}
+                          />
+                        </button>
+                      ))}
+                    </div>
+
+                    <textarea
+                      rows={3}
+                      value={myReviewText}
+                      onChange={(e) => setMyReviewText(e.target.value)}
+                      placeholder="¿Qué te ha parecido este curso?"
+                      className="ac-search-input"
+                      style={{ padding: '0.9rem 1rem' }}
+                    />
+
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <span style={{ fontSize: '0.82rem', color: '#34d399' }}>
+                        {reviewSavedMsg ? '✔ ¡Gracias por tu reseña!' : ''}
+                      </span>
+                      <button
+                        type="submit"
+                        disabled={savingReview}
+                        className="ac-btn-primary"
+                        style={{ padding: '0.6rem 1.25rem', fontSize: '0.82rem' }}
+                      >
+                        {savingReview ? 'Enviando...' : 'Publicar Reseña'}
+                      </button>
+                    </div>
+                  </form>
+                )}
+
+                {/* NAVEGACIÓN INFERIOR ANTERIOR / SIGUIENTE */}
+                <div
+                  style={{
+                    marginTop: '3rem',
+                    paddingTop: '1.35rem',
+                    borderTop: '1px solid var(--ac-border)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: '1rem',
+                  }}
+                >
+                  <button
+                    type="button"
+                    disabled={currentFlatIdx === 0}
+                    onClick={() => {
+                      setCurrentFlatIdx((i) => Math.max(0, i - 1));
+                      setPlayerTab('notes_content');
+                      window.scrollTo({ top: 0, behavior: 'smooth' });
+                    }}
+                    className="ac-btn-ghost"
+                  >
+                    <ArrowLeft size={15} /> Clase anterior
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={isNextDisabled}
+                    title={
+                      isNextDisabled && currentFlatIdx < flatLessons.length - 1
+                        ? 'Completa esta unidad para desbloquear la siguiente'
+                        : undefined
+                    }
+                    onClick={async () => {
+                      if (isNextDisabled) return;
+                      if (
+                        activeItem.unitFormat === 'leccion' &&
+                        allActivitiesSolved &&
+                        !isUnitAccredited(activeItem.unitKey)
+                      ) {
+                        await saveEvaluationRecord(activeItem, 'completado', 100);
+                      }
+                      setCurrentFlatIdx((i) => Math.min(flatLessons.length - 1, i + 1));
+                      setPlayerTab('notes_content');
+                      window.scrollTo({ top: 0, behavior: 'smooth' });
+                    }}
+                    className="ac-btn-primary"
+                  >
+                    {isNextDisabled && currentFlatIdx < flatLessons.length - 1 ? (
+                      <>
+                        <Lock size={14} /> Bloqueada
+                      </>
+                    ) : (
+                      <>
+                        Siguiente clase <ArrowRight size={15} />
+                      </>
+                    )}
+                  </button>
+                </div>
+              </div>
+            </>
+          ) : (
+            <div style={{ padding: '4rem 2rem', textAlign: 'center', color: '#94a3b8' }}>
+              Este curso aún no tiene unidades publicadas.
+            </div>
+          )}
+        </main>
+
+        {/* BACKDROP MÓVIL */}
+        <div
+          className={`ac-mobile-drawer-backdrop ${mobileDrawerOpen ? 'mobile-open' : ''}`}
+          onClick={() => setMobileDrawerOpen(false)}
+        />
+
+        {/* SIDEBAR DEL TEMARIO (ACORDEÓN FIJO CON SCROLL PROPIO) */}
+        <aside className={`ac-player-sidebar ${mobileDrawerOpen ? 'mobile-open' : ''}`}>
+          <div
+            style={{
+              padding: '1rem 1.1rem',
+              borderBottom: '1px solid var(--ac-border)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+            }}
+          >
+            <div>
+              <div style={{ fontFamily: "'Outfit', sans-serif", fontWeight: 700, fontSize: '0.95rem', color: '#ffffff' }}>
+                Temario del curso
+              </div>
+              <div style={{ fontSize: '0.74rem', color: '#94a3b8' }}>
+                {completedUnitsCount} de {flatLessons.length} clases · {earnedPoints}/{totalPoints} XP
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setMobileDrawerOpen(false);
+                if (typeof window !== 'undefined' && window.innerWidth > 1040) {
+                  setTheaterMode(true);
+                }
+              }}
+              style={{ background: 'none', border: 'none', color: '#94a3b8', cursor: 'pointer', padding: 4 }}
+              title="Ocultar temario"
+            >
+              <X size={17} />
+            </button>
+          </div>
+
+          <div className="ac-player-sidebar-scroll">
+            {canEarnCert && (
+              <div
+                style={{
+                  marginBottom: '0.85rem',
+                  padding: '0.85rem',
+                  borderRadius: '12px',
+                  background: 'rgba(16, 185, 129, 0.1)',
+                  border: '1px solid rgba(16, 185, 129, 0.35)',
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.76rem', fontWeight: 700, color: '#34d399', marginBottom: '0.5rem' }}>
+                  <ShieldCheck size={15} /> ¡Certificado listo para emitir!
+                </div>
+                <button
+                  type="button"
+                  disabled={issuingCert}
+                  onClick={handleIssueCertificate}
+                  style={{
+                    width: '100%',
+                    padding: '0.52rem',
+                    borderRadius: '8px',
+                    border: 'none',
+                    background: '#10b981',
+                    color: '#052e16',
+                    fontWeight: 700,
+                    fontSize: '0.78rem',
+                    cursor: 'pointer',
+                  }}
+                >
+                  {certificate ? 'Ver mi Certificado' : 'Generar Certificado PDF'}
+                </button>
+              </div>
+            )}
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.55rem' }}>
+              {course.modulos.map((mod, mIdx) => {
+                const modOpen = Boolean(sidebarOpenModules[mod.id]);
+                const modUnits = flatLessons.filter((f) => f.modIdx === mIdx);
+                const modDone = modUnits.filter((u) => isUnitAccredited(u.unitKey)).length;
+
+                return (
+                  <div
+                    key={mod.id}
+                    style={{
+                      borderRadius: '12px',
+                      background: 'rgba(255,255,255,0.02)',
+                      border: '1px solid var(--ac-border)',
+                      overflow: 'hidden',
+                    }}
+                  >
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setSidebarOpenModules((prev) => ({ ...prev, [mod.id]: !modOpen }))
+                      }
+                      style={{
+                        width: '100%',
+                        padding: '0.78rem 0.9rem',
+                        background: 'transparent',
+                        border: 'none',
+                        color: '#ffffff',
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        gap: '0.5rem',
+                        cursor: 'pointer',
+                        textAlign: 'left',
+                      }}
+                    >
+                      <div style={{ minWidth: 0 }}>
+                        <div style={{ fontSize: '0.67rem', color: '#a78bfa', fontWeight: 700, textTransform: 'uppercase' }}>
+                          Módulo {mIdx + 1} · {modDone}/{modUnits.length}
+                        </div>
+                        <div
+                          style={{
+                            fontSize: '0.84rem',
+                            fontWeight: 600,
+                            color: '#f1f5f9',
+                            overflow: 'hidden',
+                            textOverflow: 'ellipsis',
+                            whiteSpace: 'nowrap',
+                          }}
+                        >
+                          {mod.titulo}
+                        </div>
+                      </div>
+                      {modOpen ? <ChevronUp size={15} color="#64748b" /> : <ChevronDown size={15} color="#64748b" />}
+                    </button>
+
+                    {modOpen && (
+                      <div style={{ borderTop: '1px solid var(--ac-border)', padding: '0.35rem' }}>
+                        {mod.lecciones.map((lec, lIdx) => {
+                          const fIdx = flatLessons.findIndex(
+                            (f) => f.modIdx === mIdx && f.lecIdx === lIdx
+                          );
+                          const flatRef = flatLessons[fIdx];
+                          if (!flatRef) return null;
+
+                          const isCurrent = fIdx === currentFlatIdx;
+                          const rec = recordsByKey[flatRef.unitKey];
+                          const isDone = isUnitAccredited(flatRef.unitKey);
+                          const isPending = rec?.estado === 'pendiente_revision';
+                          const isSeqLocked = isUnitSeqLocked(fIdx);
+
+                          return (
+                            <button
+                              key={lec.id}
+                              type="button"
+                              disabled={isSeqLocked}
+                              onClick={() => {
+                                if (isSeqLocked) return;
+                                setCurrentFlatIdx(fIdx);
+                                setPlayerTab('notes_content');
+                                setMobileDrawerOpen(false);
+                                window.scrollTo({ top: 0, behavior: 'smooth' });
+                              }}
+                              style={{
+                                width: '100%',
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'space-between',
+                                gap: '0.5rem',
+                                textAlign: 'left',
+                                padding: '0.58rem 0.65rem',
+                                borderRadius: '8px',
+                                border: 'none',
+                                borderLeft: isCurrent ? '2.5px solid #a78bfa' : '2.5px solid transparent',
+                                background: isCurrent ? 'rgba(139, 92, 246, 0.14)' : 'transparent',
+                                color: isSeqLocked
+                                  ? '#475569'
+                                  : isCurrent
+                                    ? '#ffffff'
+                                    : '#cbd5e1',
+                                cursor: isSeqLocked ? 'not-allowed' : 'pointer',
+                                transition: 'background 0.15s ease',
+                              }}
+                            >
+                              <span
+                                style={{
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: '0.5rem',
+                                  minWidth: 0,
+                                  fontSize: '0.81rem',
+                                  fontWeight: isCurrent ? 600 : 400,
+                                }}
+                              >
+                                {isDone ? (
+                                  <CheckCircle2 size={15} color="#10b981" style={{ flexShrink: 0 }} />
+                                ) : isSeqLocked ? (
+                                  <Lock size={14} color="#475569" style={{ flexShrink: 0 }} />
+                                ) : isPending ? (
+                                  <Clock size={14} color="#f59e0b" style={{ flexShrink: 0 }} />
+                                ) : flatRef.unitFormat === 'laboratorio' ? (
+                                  <FlaskConical size={14} color="#38bdf8" style={{ flexShrink: 0 }} />
+                                ) : flatRef.unitFormat === 'examen' ? (
+                                  <FileQuestion size={14} color="#c084fc" style={{ flexShrink: 0 }} />
+                                ) : lec.tipo === 'video' ? (
+                                  <Play size={13} color={isCurrent ? '#a78bfa' : '#64748b'} style={{ flexShrink: 0 }} />
+                                ) : (
+                                  <Circle size={13} color="#475569" style={{ flexShrink: 0 }} />
+                                )}
+                                <span
+                                  style={{
+                                    overflow: 'hidden',
+                                    textOverflow: 'ellipsis',
+                                    whiteSpace: 'nowrap',
+                                  }}
+                                >
+                                  {lec.titulo}
+                                </span>
+                              </span>
+                              <span style={{ fontSize: '0.7rem', color: '#64748b', flexShrink: 0 }}>
+                                {lec.duracion_estimada_minutos || 10}m
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
             </div>
           </div>
-        </>
+        </aside>
+      </div>
+
+      {/* TOAST DE CELEBRACIÓN XP */}
+      {xpToast && (
+        <div className="ac-xp-toast">
+          <CheckCircle2 size={20} color="#10b981" />
+          <div>
+            <div style={{ fontWeight: 700, fontSize: '0.86rem' }}>{xpToast.title}</div>
+            <div style={{ fontSize: '0.76rem', color: '#94a3b8' }}>{xpToast.subtitle}</div>
+          </div>
+        </div>
       )}
-    </DashboardComponent>
+    </div>
   );
 }
