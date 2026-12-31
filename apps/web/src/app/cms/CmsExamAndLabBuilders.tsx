@@ -1012,21 +1012,21 @@ export function StudentExamRunner({
       {/* Tarjeta Resumen del Examen */}
       <div
         style={{
-          background: 'linear-gradient(135deg, rgba(147,51,234,0.18), rgba(160, 0, 255,0.16))',
-          border: '1px solid rgba(160, 102, 255, 0.4)',
-          borderRadius: '18px',
+          background: 'var(--ac-surface, #10131c)',
+          border: '1px solid var(--ac-border-strong, rgba(255, 255, 255, 0.14))',
+          borderRadius: '16px',
           padding: '1.75rem',
         }}
       >
         <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', gap: '1rem', alignItems: 'center' }}>
           <div>
-            <span style={{ fontFamily: 'monospace', fontSize: '0.74rem', fontWeight: 800, color: '#c4a5ff', letterSpacing: '0.12em' }}>
-              EVALUACIÓN OFICIAL (VERIFICADA EN SERVIDOR) • VALOR: {pesoPuntos} PTS
+            <span style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: '0.72rem', fontWeight: 700, color: 'var(--ac-accent, #6366f1)', letterSpacing: '0.1em' }}>
+              EVALUACIÓN OFICIAL (VERIFICADA EN SERVIDOR) · {pesoPuntos} PTS
             </span>
-            <h2 style={{ fontFamily: "'Outfit', sans-serif", fontSize: '1.85rem', margin: '0.25rem 0 0.5rem' }}>
+            <h2 style={{ fontFamily: "'Plus Jakarta Sans', sans-serif", fontSize: '1.65rem', margin: '0.25rem 0 0.5rem', color: 'var(--ac-heading, #ffffff)' }}>
               {unitTitle}
             </h2>
-            <p style={{ color: '#e2e8f0', margin: 0, fontSize: '0.94rem', lineHeight: 1.6 }}>
+            <p style={{ color: 'var(--ac-prose, #cbd5e1)', margin: 0, fontSize: '0.94rem', lineHeight: 1.65 }}>
               {exam.instrucciones}
             </p>
           </div>
@@ -1179,22 +1179,22 @@ export function StudentExamRunner({
             style={{
               padding: '0.85rem 1.15rem',
               borderRadius: '12px',
-              background: 'rgba(14, 8, 28, 0.9)',
-              border: '1px solid rgba(168, 85, 247, 0.28)',
+              background: 'var(--ac-surface, #10131c)',
+              border: '1px solid var(--ac-border, rgba(255, 255, 255, 0.1))',
             }}
           >
-            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.8rem', color: '#cbd5e1', marginBottom: '0.4rem' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.8rem', color: 'var(--ac-muted, #cbd5e1)', marginBottom: '0.4rem' }}>
               <span>Progreso del examen</span>
-              <strong>
+              <strong style={{ color: 'var(--ac-heading, #ffffff)' }}>
                 {answeredCount} / {exam.preguntas.length} respondidas
               </strong>
             </div>
-            <div style={{ height: 7, borderRadius: 999, background: 'rgba(255,255,255,0.08)', overflow: 'hidden' }}>
+            <div style={{ height: 7, borderRadius: 999, background: 'var(--ac-surface-3, rgba(255,255,255,0.08))', overflow: 'hidden' }}>
               <div
                 style={{
                   height: '100%',
                   width: `${exam.preguntas.length > 0 ? Math.round((answeredCount / exam.preguntas.length) * 100) : 0}%`,
-                  background: 'linear-gradient(90deg, #7928ca, #22d3ee)',
+                  background: 'var(--ac-accent, #6366f1)',
                   transition: 'width 0.25s ease',
                 }}
               />
@@ -1205,10 +1205,10 @@ export function StudentExamRunner({
             <div
               key={q.id}
               style={{
-                background: 'rgba(14, 8, 28, 0.92)',
-                border: '1px solid rgba(168, 85, 247, 0.28)',
-                borderRadius: '16px',
-                padding: '1.4rem 1.6rem',
+                background: 'var(--ac-surface, #10131c)',
+                border: '1px solid var(--ac-border-strong, rgba(255, 255, 255, 0.12))',
+                borderRadius: '14px',
+                padding: '1.4rem 1.55rem',
               }}
             >
               <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.6rem' }}>
@@ -1614,9 +1614,9 @@ export function StudentLabWorkspace({
       {/* Encabezado de Actividad Práctica */}
       <div
         style={{
-          background: 'linear-gradient(135deg, rgba(8,145,178,0.18), rgba(147,51,234,0.18))',
-          border: '1px solid rgba(34, 211, 238, 0.4)',
-          borderRadius: '18px',
+          background: 'var(--ac-surface, #10131c)',
+          border: '1px solid var(--ac-border-strong, rgba(255, 255, 255, 0.14))',
+          borderRadius: '16px',
           padding: '1.75rem',
         }}
       >

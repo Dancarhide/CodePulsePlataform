@@ -610,15 +610,15 @@ export default function CmsBlockRenderer({
       case 'table': {
         const headers = block.headers || [];
         const rows = block.rows || [];
-        const accent = block.tableAccent || '#9333ea';
+        const accent = block.tableAccent || '#1e293b';
         return (
           <div
             style={{
               width: '100%',
               overflowX: 'auto',
               borderRadius: '12px',
-              border: '1px solid rgba(168, 85, 247, 0.3)',
-              background: '#0a0514',
+              border: '1px solid var(--ac-border, rgba(255, 255, 255, 0.1))',
+              background: 'var(--ac-surface, #10131c)',
             }}
           >
             <table
@@ -680,10 +680,10 @@ export default function CmsBlockRenderer({
                     style={{
                       background:
                         block.striped && rIdx % 2 === 1
-                          ? 'rgba(168, 85, 247, 0.06)'
+                          ? 'var(--ac-surface-2, rgba(255, 255, 255, 0.03))'
                           : 'transparent',
                       borderBottom:
-                        rIdx < rows.length - 1 ? '1px solid rgba(255,255,255,0.07)' : 'none',
+                        rIdx < rows.length - 1 ? '1px solid var(--ac-border, rgba(255,255,255,0.07))' : 'none',
                     }}
                   >
                     {row.map((cell, cIdx) => (
@@ -691,7 +691,7 @@ export default function CmsBlockRenderer({
                         key={cIdx}
                         style={{
                           padding: '0.8rem 1.1rem',
-                          color: '#e2e8f0',
+                          color: 'var(--ac-prose, #e2e8f0)',
                         }}
                       >
                         {editable ? (
@@ -782,28 +782,28 @@ export default function CmsBlockRenderer({
       case 'callout': {
         const variantConfig = {
           info: {
-            bg: 'rgba(59, 130, 246, 0.1)',
-            border: 'rgba(59, 130, 246, 0.4)',
-            color: '#93c5fd',
-            icon: <Info size={20} color="#60a5fa" />,
+            bg: 'rgba(59, 130, 246, 0.08)',
+            border: 'rgba(59, 130, 246, 0.3)',
+            accent: '#3b82f6',
+            icon: <Info size={19} color="#3b82f6" />,
           },
           tip: {
-            bg: 'rgba(168, 85, 247, 0.11)',
-            border: 'rgba(168, 85, 247, 0.45)',
-            color: '#e9d5ff',
-            icon: <Lightbulb size={20} color="#c084fc" />,
+            bg: 'var(--ac-accent-soft, rgba(99, 102, 241, 0.1))',
+            border: 'rgba(99, 102, 241, 0.28)',
+            accent: 'var(--ac-accent, #6366f1)',
+            icon: <Lightbulb size={19} color="#6366f1" />,
           },
           warning: {
-            bg: 'rgba(245, 158, 11, 0.1)',
-            border: 'rgba(245, 158, 11, 0.45)',
-            color: '#fde68a',
-            icon: <AlertTriangle size={20} color="#fbbf24" />,
+            bg: 'rgba(245, 158, 11, 0.09)',
+            border: 'rgba(245, 158, 11, 0.35)',
+            accent: '#d97706',
+            icon: <AlertTriangle size={19} color="#d97706" />,
           },
           danger: {
-            bg: 'rgba(160, 0, 255, 0.11)',
-            border: 'rgba(160, 0, 255, 0.45)',
-            color: '#fecdd3',
-            icon: <ShieldAlert size={20} color="#b48cff" />,
+            bg: 'rgba(239, 68, 68, 0.08)',
+            border: 'rgba(239, 68, 68, 0.32)',
+            accent: '#dc2626',
+            icon: <ShieldAlert size={19} color="#dc2626" />,
           },
         }[block.calloutVariant || 'tip'];
 
@@ -812,10 +812,11 @@ export default function CmsBlockRenderer({
             style={{
               background: variantConfig.bg,
               border: `1px solid ${variantConfig.border}`,
-              borderRadius: '14px',
-              padding: '1.2rem 1.4rem',
+              borderLeft: `3.5px solid ${variantConfig.accent}`,
+              borderRadius: '12px',
+              padding: '1.15rem 1.35rem',
               display: 'flex',
-              gap: '0.9rem',
+              gap: '0.85rem',
               alignItems: 'flex-start',
             }}
           >
@@ -825,15 +826,15 @@ export default function CmsBlockRenderer({
                 <div
                   style={{
                     fontWeight: 700,
-                    fontSize: '0.98rem',
-                    color: '#ffffff',
-                    marginBottom: '0.3rem',
+                    fontSize: '0.96rem',
+                    color: 'var(--ac-heading, #f8fafc)',
+                    marginBottom: '0.28rem',
                   }}
                 >
                   {renderRichInline(block.calloutTitle)}
                 </div>
               )}
-              <div style={{ fontSize: '0.93rem', lineHeight: 1.6, color: variantConfig.color }}>
+              <div style={{ fontSize: '0.93rem', lineHeight: 1.65, color: 'var(--ac-prose, #cbd5e1)' }}>
                 {renderRichInline(block.text)}
               </div>
             </div>
@@ -1170,19 +1171,20 @@ export default function CmsBlockRenderer({
           <blockquote
             style={{
               margin: 0,
-              padding: '1.35rem 1.6rem',
-              background: 'rgba(168, 85, 247, 0.08)',
-              border: '1px solid rgba(168, 85, 247, 0.28)',
-              borderRadius: '14px',
+              padding: '1.25rem 1.5rem',
+              background: 'var(--ac-surface, rgba(255, 255, 255, 0.03))',
+              border: '1px solid var(--ac-border, rgba(255, 255, 255, 0.1))',
+              borderLeft: '3.5px solid var(--ac-accent, #6366f1)',
+              borderRadius: '12px',
             }}
           >
             <p
               style={{
                 margin: 0,
-                fontSize: '1.12rem',
+                fontSize: '1.08rem',
                 fontStyle: 'italic',
-                color: block.color || '#f1f5f9',
-                lineHeight: 1.6,
+                color: block.color || 'var(--ac-heading, #f1f5f9)',
+                lineHeight: 1.65,
                 ...typographyOverrides,
               }}
             >
@@ -1192,9 +1194,9 @@ export default function CmsBlockRenderer({
               <footer
                 style={{
                   marginTop: '0.55rem',
-                  fontSize: '0.85rem',
-                  fontWeight: 700,
-                  color: '#c084fc',
+                  fontSize: '0.84rem',
+                  fontWeight: 600,
+                  color: 'var(--ac-muted, #94a3b8)',
                 }}
               >
                 — {block.author}
@@ -1211,33 +1213,35 @@ export default function CmsBlockRenderer({
         return (
           <div
             style={{
-              background: 'rgba(15, 8, 28, 0.92)',
-              border: '1px solid rgba(160, 102, 255, 0.4)',
-              borderRadius: '16px',
+              background: 'var(--ac-surface, #10131c)',
+              border: '1px solid var(--ac-border-strong, rgba(255, 255, 255, 0.12))',
+              borderRadius: '14px',
               padding: '1.5rem',
+              boxShadow: 'var(--ac-shadow, none)',
             }}
           >
             <div
               style={{
                 display: 'flex',
                 alignItems: 'center',
-                gap: '0.5rem',
-                fontFamily: 'monospace',
-                fontSize: '0.76rem',
+                gap: '0.45rem',
+                fontSize: '0.74rem',
                 fontWeight: 700,
-                color: '#a066ff',
-                letterSpacing: '0.14em',
-                marginBottom: '0.65rem',
+                color: 'var(--ac-accent, #6366f1)',
+                letterSpacing: '0.08em',
+                textTransform: 'uppercase',
+                marginBottom: '0.6rem',
               }}
             >
-              <HelpCircle size={15} /> AUTOEVALUACIÓN INTERACTIVA
+              <HelpCircle size={15} /> Comprobación de lectura
             </div>
             <h4
               style={{
-                fontSize: '1.12rem',
+                fontSize: '1.08rem',
                 fontWeight: 700,
-                color: '#ffffff',
+                color: 'var(--ac-heading, #f8fafc)',
                 margin: '0 0 1rem 0',
+                lineHeight: 1.45,
               }}
             >
               {renderRichInline(block.question)}
@@ -1247,15 +1251,15 @@ export default function CmsBlockRenderer({
               {opts.map((opt, idx) => {
                 const chosen = selectedOption === idx;
                 const right = idx === (block.correctIndex ?? 0);
-                let border = 'rgba(255,255,255,0.12)';
-                let bg = 'rgba(255,255,255,0.03)';
+                let border = 'var(--ac-border-strong, rgba(255,255,255,0.12))';
+                let bg = 'var(--ac-bg, rgba(255,255,255,0.03))';
                 if (isAnswered) {
                   if (right) {
                     border = '#10b981';
-                    bg = 'rgba(16, 185, 129, 0.14)';
+                    bg = 'rgba(16, 185, 129, 0.12)';
                   } else if (chosen) {
                     border = '#ef4444';
-                    bg = 'rgba(239, 68, 68, 0.14)';
+                    bg = 'rgba(239, 68, 68, 0.12)';
                   }
                 }
 
@@ -1275,10 +1279,10 @@ export default function CmsBlockRenderer({
                       borderRadius: '10px',
                       border: `1px solid ${border}`,
                       background: bg,
-                      color: '#f1f5f9',
-                      fontSize: '0.93rem',
+                      color: 'var(--ac-text, #f1f5f9)',
+                      fontSize: '0.92rem',
                       cursor: 'pointer',
-                      transition: 'all 0.2s ease',
+                      transition: 'all 0.18s ease',
                     }}
                   >
                     {renderRichInline(opt)}
@@ -1291,15 +1295,19 @@ export default function CmsBlockRenderer({
               <div
                 style={{
                   marginTop: '1rem',
-                  padding: '0.75rem 1rem',
-                  borderRadius: '8px',
+                  padding: '0.8rem 1rem',
+                  borderRadius: '9px',
                   background: isCorrect ? 'rgba(16, 185, 129, 0.12)' : 'rgba(239, 68, 68, 0.12)',
-                  color: isCorrect ? '#6ee7b7' : '#fca5a5',
+                  border: `1px solid ${isCorrect ? 'rgba(16,185,129,0.35)' : 'rgba(239,68,68,0.35)'}`,
+                  color: isCorrect ? 'var(--ac-emerald, #10b981)' : '#dc2626',
                   fontSize: '0.88rem',
+                  lineHeight: 1.55,
                 }}
               >
-                <strong>{isCorrect ? '¡Respuesta correcta!' : 'Respuesta incorrecta.'}</strong>{' '}
-                {renderRichInline(block.explanation)}
+                <strong>{isCorrect ? 'Respuesta correcta.' : 'Respuesta incorrecta.'}</strong>{' '}
+                <span style={{ color: 'var(--ac-prose, #cbd5e1)' }}>
+                  {renderRichInline(block.explanation)}
+                </span>
               </div>
             )}
           </div>
@@ -1360,8 +1368,8 @@ export default function CmsBlockRenderer({
           <div
             style={{
               borderRadius: '14px',
-              border: '1px solid rgba(255, 255, 255, 0.09)',
-              background: '#0e1018',
+              border: '1px solid var(--ac-border, rgba(255, 255, 255, 0.09))',
+              background: 'var(--ac-surface, #10131c)',
               overflow: 'hidden',
             }}
           >
@@ -1370,9 +1378,9 @@ export default function CmsBlockRenderer({
                 display: 'flex',
                 flexWrap: 'wrap',
                 gap: '0.35rem',
-                padding: '0.6rem',
-                background: 'rgba(255,255,255,0.03)',
-                borderBottom: '1px solid rgba(255,255,255,0.08)',
+                padding: '0.55rem 0.65rem',
+                background: 'var(--ac-surface-2, rgba(255,255,255,0.03))',
+                borderBottom: '1px solid var(--ac-border, rgba(255,255,255,0.08))',
               }}
             >
               {tabs.map((t, idx) => {
@@ -1383,14 +1391,14 @@ export default function CmsBlockRenderer({
                     type="button"
                     onClick={() => setActiveTabIdx(idx)}
                     style={{
-                      padding: '0.48rem 1rem',
-                      borderRadius: '9px',
-                      border: isAct ? '1px solid #a066ff' : '1px solid transparent',
-                      background: isAct
-                        ? 'rgba(160, 102, 255, 0.18)'
-                        : 'transparent',
-                      color: isAct ? '#ffffff' : '#94a3b8',
-                      fontWeight: 700,
+                      padding: '0.46rem 0.95rem',
+                      borderRadius: '8px',
+                      border: isAct
+                        ? '1px solid var(--ac-border-strong, rgba(255,255,255,0.16))'
+                        : '1px solid transparent',
+                      background: isAct ? 'var(--ac-surface, rgba(255,255,255,0.08))' : 'transparent',
+                      color: isAct ? 'var(--ac-heading, #ffffff)' : 'var(--ac-muted, #94a3b8)',
+                      fontWeight: 600,
                       fontSize: '0.84rem',
                       cursor: 'pointer',
                     }}
@@ -1401,21 +1409,21 @@ export default function CmsBlockRenderer({
               })}
             </div>
             {activeTab && (
-              <div style={{ padding: '1.4rem 1.5rem' }}>
+              <div style={{ padding: '1.35rem 1.45rem' }}>
                 {activeTab.title && (
                   <h4
                     style={{
-                      fontFamily: "'Outfit', sans-serif",
-                      fontSize: '1.25rem',
+                      fontFamily: "'Plus Jakarta Sans', sans-serif",
+                      fontSize: '1.15rem',
                       fontWeight: 700,
-                      color: '#ffffff',
-                      margin: '0 0 0.55rem 0',
+                      color: 'var(--ac-heading, #ffffff)',
+                      margin: '0 0 0.5rem 0',
                     }}
                   >
                     {renderRichInline(activeTab.title)}
                   </h4>
                 )}
-                <p style={{ margin: 0, color: '#cbd5e1', lineHeight: 1.7, whiteSpace: 'pre-wrap' }}>
+                <p style={{ margin: 0, color: 'var(--ac-prose, #cbd5e1)', lineHeight: 1.72, whiteSpace: 'pre-wrap' }}>
                   {renderRichInline(activeTab.content)}
                 </p>
                 {activeTab.code && (
@@ -1425,10 +1433,10 @@ export default function CmsBlockRenderer({
                       marginBottom: 0,
                       padding: '1rem 1.2rem',
                       borderRadius: '10px',
-                      background: '#07040e',
-                      border: '1px solid rgba(168,85,247,0.28)',
+                      background: '#0b0d15',
+                      border: '1px solid rgba(255,255,255,0.09)',
                       overflowX: 'auto',
-                      fontFamily: "'Fira Code', Consolas, monospace",
+                      fontFamily: "'JetBrains Mono', Consolas, monospace",
                       fontSize: '0.84rem',
                       color: '#f8fafc',
                     }}
@@ -1453,8 +1461,8 @@ export default function CmsBlockRenderer({
                   key={idx}
                   style={{
                     borderRadius: '12px',
-                    border: '1px solid rgba(255, 255, 255, 0.08)',
-                    background: '#0e1018',
+                    border: '1px solid var(--ac-border, rgba(255, 255, 255, 0.08))',
+                    background: 'var(--ac-surface, #10131c)',
                     overflow: 'hidden',
                   }}
                 >
@@ -1472,27 +1480,27 @@ export default function CmsBlockRenderer({
                       padding: '0.95rem 1.2rem',
                       background: 'transparent',
                       border: 'none',
-                      color: '#ffffff',
-                      fontSize: '0.96rem',
-                      fontWeight: 700,
+                      color: 'var(--ac-heading, #ffffff)',
+                      fontSize: '0.95rem',
+                      fontWeight: 600,
                       textAlign: 'left',
                       cursor: 'pointer',
                     }}
                   >
                     <span>{renderRichInline(acc.title)}</span>
                     {isOpen ? (
-                      <ChevronDown size={18} color="#a066ff" />
+                      <ChevronDown size={17} color="var(--ac-accent, #6366f1)" />
                     ) : (
-                      <ChevronRight size={18} color="#c084fc" />
+                      <ChevronRight size={17} color="var(--ac-muted, #94a3b8)" />
                     )}
                   </button>
                   {isOpen && (
                     <div
                       style={{
                         padding: '0 1.2rem 1.1rem',
-                        color: '#cbd5e1',
+                        color: 'var(--ac-prose, #cbd5e1)',
                         fontSize: '0.92rem',
-                        lineHeight: 1.65,
+                        lineHeight: 1.68,
                         whiteSpace: 'pre-wrap',
                       }}
                     >
@@ -1509,7 +1517,7 @@ export default function CmsBlockRenderer({
       case 'steps': {
         const steps = block.steps || [];
         return (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.95rem' }}>
             {steps.map((step, idx) => (
               <div
                 key={idx}
@@ -1529,16 +1537,16 @@ export default function CmsBlockRenderer({
                 >
                   <div
                     style={{
-                      width: 34,
-                      height: 34,
+                      width: 32,
+                      height: 32,
                       borderRadius: '50%',
-                      background: 'linear-gradient(135deg, #9333ea, #a000ff)',
+                      background: 'var(--ac-accent-solid, #4f46e5)',
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'center',
-                      fontFamily: "'Outfit', sans-serif",
-                      fontWeight: 800,
-                      fontSize: '0.95rem',
+                      fontFamily: "'Inter', sans-serif",
+                      fontWeight: 700,
+                      fontSize: '0.86rem',
                       color: '#ffffff',
                     }}
                   >
@@ -1549,7 +1557,7 @@ export default function CmsBlockRenderer({
                       style={{
                         flex: 1,
                         width: 2,
-                        background: 'rgba(168, 85, 247, 0.3)',
+                        background: 'var(--ac-border-strong, rgba(255, 255, 255, 0.14))',
                         marginTop: '0.35rem',
                       }}
                     />
@@ -1559,20 +1567,20 @@ export default function CmsBlockRenderer({
                 <div
                   style={{
                     flex: 1,
-                    background: '#0e1018',
-                    border: '1px solid rgba(255, 255, 255, 0.08)',
-                    borderRadius: '14px',
+                    background: 'var(--ac-surface, #10131c)',
+                    border: '1px solid var(--ac-border, rgba(255, 255, 255, 0.08))',
+                    borderRadius: '12px',
                     padding: '1.15rem 1.35rem',
                   }}
                 >
                   {step.badge && (
                     <span
                       style={{
-                        fontFamily: 'monospace',
-                        fontSize: '0.7rem',
-                        fontWeight: 800,
-                        letterSpacing: '0.14em',
-                        color: '#a066ff',
+                        fontFamily: "'JetBrains Mono', monospace",
+                        fontSize: '0.68rem',
+                        fontWeight: 700,
+                        letterSpacing: '0.1em',
+                        color: 'var(--ac-accent, #6366f1)',
                       }}
                     >
                       {step.badge}
@@ -1580,16 +1588,16 @@ export default function CmsBlockRenderer({
                   )}
                   <h4
                     style={{
-                      fontFamily: "'Outfit', sans-serif",
-                      fontSize: '1.2rem',
+                      fontFamily: "'Plus Jakarta Sans', sans-serif",
+                      fontSize: '1.12rem',
                       fontWeight: 700,
-                      color: '#ffffff',
+                      color: 'var(--ac-heading, #ffffff)',
                       margin: '0.2rem 0 0.4rem 0',
                     }}
                   >
                     {renderRichInline(step.title)}
                   </h4>
-                  <p style={{ margin: 0, fontSize: '0.92rem', color: '#cbd5e1', lineHeight: 1.6 }}>
+                  <p style={{ margin: 0, fontSize: '0.92rem', color: 'var(--ac-prose, #cbd5e1)', lineHeight: 1.65 }}>
                     {renderRichInline(step.content)}
                   </p>
                 </div>
@@ -1810,49 +1818,49 @@ export default function CmsBlockRenderer({
                   }
                   style={{
                     cursor: 'pointer',
-                    minHeight: 175,
-                    borderRadius: '16px',
+                    minHeight: 168,
+                    borderRadius: '14px',
                     padding: '1.35rem',
                     display: 'flex',
                     flexDirection: 'column',
                     justifyContent: 'space-between',
                     background: isFlipped
-                      ? 'linear-gradient(135deg, rgba(147,51,234,0.28), rgba(160, 0, 255,0.25))'
-                      : 'rgba(14, 8, 26, 0.92)',
+                      ? 'var(--ac-accent-soft, rgba(99, 102, 241, 0.14))'
+                      : 'var(--ac-surface, #10131c)',
                     border: isFlipped
-                      ? '1px solid #a066ff'
-                      : '1px solid rgba(168, 85, 247, 0.35)',
-                    transition: 'all 0.25s ease',
+                      ? '1px solid var(--ac-accent, #6366f1)'
+                      : '1px solid var(--ac-border-strong, rgba(255, 255, 255, 0.12))',
+                    transition: 'all 0.2s ease',
                   }}
                 >
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                     <span
                       style={{
-                        fontFamily: 'monospace',
+                        fontFamily: "'JetBrains Mono', monospace",
                         fontSize: '0.68rem',
-                        fontWeight: 800,
-                        letterSpacing: '0.12em',
-                        color: isFlipped ? '#c4a5ff' : '#c084fc',
+                        fontWeight: 700,
+                        letterSpacing: '0.1em',
+                        color: 'var(--ac-accent, #6366f1)',
                       }}
                     >
                       {isFlipped ? 'RESPUESTA' : card.tag || 'CONCEPTO'}
                     </span>
-                    <RotateCw size={14} color="#94a3b8" />
+                    <RotateCw size={14} color="var(--ac-muted, #94a3b8)" />
                   </div>
 
                   <div
                     style={{
                       margin: '0.85rem 0',
-                      fontSize: isFlipped ? '0.93rem' : '1.05rem',
-                      fontWeight: isFlipped ? 500 : 700,
-                      color: '#ffffff',
-                      lineHeight: 1.55,
+                      fontSize: isFlipped ? '0.93rem' : '1.04rem',
+                      fontWeight: isFlipped ? 400 : 700,
+                      color: 'var(--ac-heading, #f8fafc)',
+                      lineHeight: 1.58,
                     }}
                   >
                     {renderRichInline(isFlipped ? card.back : card.front)}
                   </div>
 
-                  <span style={{ fontSize: '0.72rem', color: '#94a3b8' }}>
+                  <span style={{ fontSize: '0.72rem', color: 'var(--ac-muted, #94a3b8)' }}>
                     Haz clic para voltear tarjeta
                   </span>
                 </div>
@@ -1874,10 +1882,10 @@ export default function CmsBlockRenderer({
               alignItems: 'center',
               justifyContent: 'center',
               gap: '0.75rem',
-              padding: '1.5rem',
-              borderRadius: '16px',
-              background: 'rgba(10, 5, 20, 0.9)',
-              border: '1px solid rgba(168, 85, 247, 0.28)',
+              padding: '1.45rem',
+              borderRadius: '14px',
+              background: 'var(--ac-surface-2, #141724)',
+              border: '1px solid var(--ac-border, rgba(255, 255, 255, 0.09))',
             }}
           >
             {nodes.map((node, idx) => (
@@ -1885,20 +1893,20 @@ export default function CmsBlockRenderer({
                 <div
                   style={{
                     minWidth: 165,
-                    padding: '1rem 1.25rem',
-                    borderRadius: '14px',
-                    background: 'rgba(20, 11, 38, 0.95)',
-                    border: `1.5px solid ${node.accent || '#a855f7'}`,
+                    padding: '0.95rem 1.2rem',
+                    borderRadius: '12px',
+                    background: 'var(--ac-surface, #10131c)',
+                    border: '1px solid var(--ac-border-strong, rgba(255,255,255,0.12))',
+                    borderTop: `3px solid ${node.accent || 'var(--ac-accent, #6366f1)'}`,
                     textAlign: 'center',
-                    boxShadow: '0 8px 24px rgba(0,0,0,0.4)',
                   }}
                 >
                   <div
                     style={{
-                      fontFamily: "'Outfit', sans-serif",
-                      fontSize: '1.1rem',
-                      fontWeight: 800,
-                      color: '#ffffff',
+                      fontFamily: "'Plus Jakarta Sans', sans-serif",
+                      fontSize: '1rem',
+                      fontWeight: 700,
+                      color: 'var(--ac-heading, #ffffff)',
                     }}
                   >
                     {node.title}
@@ -1906,10 +1914,10 @@ export default function CmsBlockRenderer({
                   {node.subtitle && (
                     <div
                       style={{
-                        fontSize: '0.76rem',
-                        color: node.accent || '#c084fc',
+                        fontSize: '0.75rem',
+                        color: 'var(--ac-muted, #94a3b8)',
                         marginTop: '0.2rem',
-                        fontFamily: 'monospace',
+                        fontFamily: "'JetBrains Mono', monospace",
                       }}
                     >
                       {node.subtitle}
@@ -1918,9 +1926,9 @@ export default function CmsBlockRenderer({
                 </div>
                 {idx < nodes.length - 1 &&
                   (isVert ? (
-                    <ArrowDown size={20} color="#a066ff" />
+                    <ArrowDown size={18} color="var(--ac-muted, #94a3b8)" />
                   ) : (
-                    <ArrowRight size={20} color="#a066ff" />
+                    <ArrowRight size={18} color="var(--ac-muted, #94a3b8)" />
                   ))}
               </React.Fragment>
             ))}
@@ -1955,9 +1963,9 @@ export default function CmsBlockRenderer({
                   fontSize: '0.78rem',
                   fontWeight: 700,
                   letterSpacing: '0.04em',
-                  color: '#ffffff',
-                  background: `${chip.color || '#a855f7'}26`,
-                  border: `1px solid ${chip.color || '#a855f7'}`,
+                  color: 'var(--ac-heading, #ffffff)',
+                  background: `${chip.color || '#6366f1'}1a`,
+                  border: `1px solid ${chip.color || '#6366f1'}66`,
                 }}
               >
                 {chip.label}
@@ -2140,9 +2148,9 @@ export default function CmsBlockRenderer({
         return (
           <div
             style={{
-              background: '#07040e',
-              border: '1px solid rgba(34, 211, 238, 0.42)',
-              borderRadius: '16px',
+              background: 'var(--ac-surface, #10131c)',
+              border: '1px solid var(--ac-border-strong, rgba(255, 255, 255, 0.12))',
+              borderRadius: '14px',
               padding: '1.45rem',
             }}
           >
@@ -2303,26 +2311,26 @@ export default function CmsBlockRenderer({
         return (
           <div
             style={{
-              background: 'rgba(15, 8, 28, 0.92)',
-              border: '1px solid rgba(168, 85, 247, 0.4)',
-              borderRadius: '16px',
+              background: 'var(--ac-surface, #10131c)',
+              border: '1px solid var(--ac-border-strong, rgba(255, 255, 255, 0.12))',
+              borderRadius: '14px',
               padding: '1.45rem',
             }}
           >
             <div
               style={{
-                fontFamily: 'monospace',
-                fontSize: '0.74rem',
-                fontWeight: 800,
-                color: '#c084fc',
-                letterSpacing: '0.12em',
+                fontFamily: "'JetBrains Mono', monospace",
+                fontSize: '0.72rem',
+                fontWeight: 700,
+                color: 'var(--ac-accent, #6366f1)',
+                letterSpacing: '0.1em',
                 marginBottom: '0.55rem',
               }}
             >
-              ACTIVIDAD INTERACTIVA • COMPLETAR COMANDO / CONCEPTO
+              ACTIVIDAD INTERACTIVA · COMPLETAR CONCEPTO
             </div>
             {block.question && (
-              <div style={{ fontWeight: 700, color: '#ffffff', marginBottom: '0.85rem' }}>
+              <div style={{ fontWeight: 700, color: 'var(--ac-heading, #ffffff)', marginBottom: '0.85rem' }}>
                 {renderRichInline(block.question)}
               </div>
             )}
@@ -2330,12 +2338,12 @@ export default function CmsBlockRenderer({
             <div
               style={{
                 padding: '1rem 1.15rem',
-                borderRadius: '12px',
-                background: '#06030d',
-                border: '1px solid rgba(255,255,255,0.08)',
+                borderRadius: '10px',
+                background: 'var(--ac-surface-2, #141724)',
+                border: '1px solid var(--ac-border, rgba(255,255,255,0.08))',
                 lineHeight: 2.2,
                 fontSize: '0.96rem',
-                color: '#e2e8f0',
+                color: 'var(--ac-prose, #e2e8f0)',
               }}
             >
               {segments.map((seg, i) => {

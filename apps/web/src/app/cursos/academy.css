@@ -579,27 +579,24 @@
   font-weight: 700;
 }
 
-/* Adaptación formal automática de bloques guardados cuando el estudiante activa Modo Claro */
-[data-academy-theme="light"] .ac-prose-sheet h1,
-[data-academy-theme="light"] .ac-prose-sheet h2,
-[data-academy-theme="light"] .ac-prose-sheet h3,
-[data-academy-theme="light"] .ac-prose-sheet h4 {
-  color: #0f172a !important;
+/* Adaptación formal automática de textos de lectura en Modo Claro */
+[data-academy-theme="light"] .ac-prose-sheet > .cms-blocks-flow h1,
+[data-academy-theme="light"] .ac-prose-sheet > .cms-blocks-flow h2,
+[data-academy-theme="light"] .ac-prose-sheet > .cms-blocks-flow h3,
+[data-academy-theme="light"] .ac-prose-sheet > .cms-blocks-flow h4 {
+  color: #0f172a;
 }
 
-[data-academy-theme="light"] .ac-prose-sheet p,
-[data-academy-theme="light"] .ac-prose-sheet li {
-  color: #334155 !important;
-}
-
-/* Suavizar cajas antiguas guardadas con bordes/fondos oscuros neón al leer en Modo Claro */
-[data-academy-theme="light"] .ac-prose-sheet .cms-cx:not([data-cms-banner]) {
-  border-color: #e2e8f0 !important;
+[data-academy-theme="light"] .ac-prose-sheet > .cms-blocks-flow p,
+[data-academy-theme="light"] .ac-prose-sheet > .cms-blocks-flow li {
+  color: #334155;
 }
 
 /* Mantener texto blanco legible sobre banners con degradado oscuro en modo claro */
 [data-academy-theme="light"] .ac-prose-sheet [data-cms-banner] h1,
 [data-academy-theme="light"] .ac-prose-sheet [data-cms-banner] h2,
+[data-academy-theme="light"] .ac-prose-sheet [data-cms-banner] h3,
+[data-academy-theme="light"] .ac-prose-sheet [data-cms-banner] h4,
 [data-academy-theme="light"] .ac-prose-sheet [data-cms-banner] p,
 [data-academy-theme="light"] .ac-prose-sheet [data-cms-banner] span {
   color: #ffffff !important;
