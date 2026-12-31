@@ -194,6 +194,7 @@ const TOOL_CATALOG: CatalogTool[] = [
   { type: 'tabs', label: 'Pestañas (Tabs)', category: 'structure', icon: <FolderKanban size={18} color="#38bdf8" /> },
   { type: 'accordion', label: 'Acordeón FAQ', category: 'structure', icon: <ChevronDown size={18} color="#a066ff" /> },
   { type: 'steps', label: 'Pasos / Roadmap', category: 'structure', icon: <GitBranch size={18} color="#10b981" /> },
+  { type: 'timeline', label: 'Línea de Tiempo', category: 'structure', icon: <GitBranch size={18} color="#38bdf8" /> },
   { type: 'architecture', label: 'Diagrama Nodos', category: 'structure', icon: <Sliders size={18} color="#a855f7" /> },
 
   // Código, Terminal y Multimedia
@@ -1480,6 +1481,100 @@ export default function CmsStudioEditor({
                     )}
                   </div>
                 </div>
+
+                {/* RECURSOS DESCARGABLES DE LA CLASE */}
+                <div className="cms-drawer-section-title" style={{ marginTop: '1.35rem' }}>
+                  Recursos de la Clase (PDF, GitHub, Docs)
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.55rem' }}>
+                  {(pageConfig.recursos || []).map((resItem, rIdx) => (
+                    <div
+                      key={resItem.id || rIdx}
+                      style={{
+                        padding: '0.6rem',
+                        borderRadius: '10px',
+                        background: 'rgba(255,255,255,0.03)',
+                        border: '1px solid rgba(255,255,255,0.08)',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: '0.4rem',
+                      }}
+                    >
+                      <div style={{ display: 'flex', gap: '0.35rem', alignItems: 'center' }}>
+                        <select
+                          className="cms-select"
+                          style={{ width: 92, padding: '0.3rem 0.4rem', fontSize: '0.72rem' }}
+                          value={resItem.tipo}
+                          onChange={(e) => {
+                            const next = [...(pageConfig.recursos || [])];
+                            next[rIdx] = { ...resItem, tipo: e.target.value as any };
+                            updatePageConfig({ recursos: next });
+                          }}
+                        >
+                          <option value="github">GitHub</option>
+                          <option value="pdf">PDF</option>
+                          <option value="slides">Slides</option>
+                          <option value="link">Enlace</option>
+                        </select>
+                        <input
+                          type="text"
+                          className="cms-input"
+                          style={{ padding: '0.3rem 0.5rem', fontSize: '0.76rem' }}
+                          placeholder="Título del recurso"
+                          value={resItem.titulo}
+                          onChange={(e) => {
+                            const next = [...(pageConfig.recursos || [])];
+                            next[rIdx] = { ...resItem, titulo: e.target.value };
+                            updatePageConfig({ recursos: next });
+                          }}
+                        />
+                        <button
+                          type="button"
+                          className="cms-mini-icon-btn"
+                          onClick={() =>
+                            updatePageConfig({
+                              recursos: (pageConfig.recursos || []).filter((_, i) => i !== rIdx),
+                            })
+                          }
+                        >
+                          <Trash2 size={13} color="#f87171" />
+                        </button>
+                      </div>
+                      <input
+                        type="text"
+                        className="cms-input"
+                        style={{ padding: '0.32rem 0.5rem', fontSize: '0.74rem' }}
+                        placeholder="https://..."
+                        value={resItem.url}
+                        onChange={(e) => {
+                          const next = [...(pageConfig.recursos || [])];
+                          next[rIdx] = { ...resItem, url: e.target.value };
+                          updatePageConfig({ recursos: next });
+                        }}
+                      />
+                    </div>
+                  ))}
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updatePageConfig({
+                        recursos: [
+                          ...(pageConfig.recursos || []),
+                          {
+                            id: `res_${Date.now()}`,
+                            titulo: 'Repositorio / Guía de la clase',
+                            url: 'https://github.com/',
+                            tipo: 'github',
+                          },
+                        ],
+                      })
+                    }
+                    className="cms-pill-toggle preview-active"
+                    style={{ justifyContent: 'center', fontSize: '0.76rem' }}
+                  >
+                    <Plus size={13} /> Añadir Recurso Descargable
+                  </button>
+                </div>
               </div>
             )}
 
@@ -2184,6 +2279,9 @@ export default function CmsStudioEditor({
                     <button type="button" onClick={() => addBlock('quiz')} className="cms-pill-toggle" style={{ padding: '0.32rem 0.65rem', fontSize: '0.75rem' }}>
                       <HelpCircle size={13} color="#c084fc" /> Quiz
                     </button>
+                    <button type="button" onClick={() => addBlock('timeline')} className="cms-pill-toggle" style={{ padding: '0.32rem 0.65rem', fontSize: '0.75rem' }}>
+                      + Línea Tiempo
+                    </button>
                     <button type="button" onClick={() => addBlock('code_challenge')} className="cms-pill-toggle" style={{ padding: '0.32rem 0.65rem', fontSize: '0.75rem' }}>
                       <TerminalIcon size={13} color="#34d399" /> Reto
                     </button>
@@ -2261,9 +2359,19 @@ export default function CmsStudioEditor({
                 <div className="cms-blocks-flow">
                   {activeLesson.contenido_bloques.map((block, bIdx) => {
                     const widthVal = block.style?.boxWidth || 100;
+                    const alignBoxStyle: React.CSSProperties = {
+                      ...(block.style?.blockAlign === 'center'
+                        ? { marginLeft: 'auto', marginRight: 'auto' }
+                        : block.style?.blockAlign === 'right'
+                          ? { marginLeft: 'auto' }
+                          : {}),
+                      ...(block.style?.verticalAlign && block.style.verticalAlign !== 'stretch'
+                        ? { alignSelf: block.style.verticalAlign }
+                        : {}),
+                    };
                     if (previewMode) {
                       return (
-                        <div key={block.id} className={`cms-flow-w-${widthVal}`}>
+                        <div key={block.id} className={`cms-flow-w-${widthVal}`} style={alignBoxStyle}>
                           <CmsBlockRenderer block={block} />
                         </div>
                       );
@@ -2272,6 +2380,7 @@ export default function CmsStudioEditor({
                     return (
                       <div
                         key={block.id}
+                        style={alignBoxStyle}
                         draggable={block.type !== 'canvas_free'}
                         onDragStart={() => setDraggedBlockIdx(bIdx)}
                         onDragOver={(e) => e.preventDefault()}
@@ -2454,6 +2563,127 @@ export default function CmsStudioEditor({
                       <span style={{ fontSize: '0.7rem', color: '#94a3b8' }}>
                         Dos bloques al 50% o tres al 33% se colocan automáticamente lado a lado.
                       </span>
+                    </div>
+
+                    {/* ALINEACIÓN Y POSICIÓN EN FILA */}
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem', marginBottom: '0.9rem' }}>
+                      <div className="cms-field-group" style={{ marginBottom: 0 }}>
+                        <label className="cms-label">Posición Horizontal</label>
+                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '0.25rem' }}>
+                          {([
+                            { id: 'left', label: 'Izq' },
+                            { id: 'center', label: 'Centro' },
+                            { id: 'right', label: 'Der' },
+                          ] as const).map((pos) => (
+                            <button
+                              key={pos.id}
+                              type="button"
+                              onClick={() => updateSelectedStyle({ blockAlign: pos.id })}
+                              className={`cms-pill-toggle ${
+                                (selectedBlock.style?.blockAlign || 'left') === pos.id ? 'preview-active' : ''
+                              }`}
+                              style={{ justifyContent: 'center', padding: '0.32rem 0.2rem', fontSize: '0.7rem' }}
+                            >
+                              {pos.label}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      <div className="cms-field-group" style={{ marginBottom: 0 }}>
+                        <label className="cms-label">Alineación Vertical</label>
+                        <select
+                          className="cms-select"
+                          style={{ padding: '0.38rem 0.5rem', fontSize: '0.75rem' }}
+                          value={selectedBlock.style?.verticalAlign || 'stretch'}
+                          onChange={(e) =>
+                            updateSelectedStyle({
+                              verticalAlign: e.target.value as BlockBoxStyle['verticalAlign'],
+                            })
+                          }
+                        >
+                          <option value="stretch">Estirar altura</option>
+                          <option value="start">Arriba</option>
+                          <option value="center">Centrado</option>
+                          <option value="end">Abajo</option>
+                        </select>
+                      </div>
+                    </div>
+
+                    {/* FORMAS Y SILUETAS CREATIVAS */}
+                    <div className="cms-drawer-section-title">Formas &amp; Siluetas del Bloque</div>
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.35rem', marginBottom: '1rem' }}>
+                      {([
+                        { id: 'default', label: 'Estándar' },
+                        { id: 'rounded', label: 'Redondeado XL' },
+                        { id: 'pill', label: 'Cápsula / Pill' },
+                        { id: 'cut-corner', label: 'Corte Tech' },
+                        { id: 'left-accent', label: 'Franja Editorial' },
+                        { id: 'glass', label: 'Cristal Glass' },
+                        { id: 'floating', label: 'Tarjeta Flotante' },
+                      ] as const).map((shape) => (
+                        <button
+                          key={shape.id}
+                          type="button"
+                          onClick={() => updateSelectedStyle({ shapePreset: shape.id })}
+                          className={`cms-pill-toggle ${
+                            (selectedBlock.style?.shapePreset || 'default') === shape.id
+                              ? 'preview-active'
+                              : ''
+                          }`}
+                          style={{ justifyContent: 'center', padding: '0.4rem 0.35rem', fontSize: '0.72rem' }}
+                        >
+                          {shape.label}
+                        </button>
+                      ))}
+                    </div>
+
+                    {/* PALETAS EDITORIALES DE 1 CLIC */}
+                    <div className="cms-drawer-section-title">Paletas de Color (1 Clic)</div>
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.35rem', marginBottom: '1rem' }}>
+                      {[
+                        {
+                          name: 'Editorial Oscuro',
+                          swatch: '#8b5cf6',
+                          style: { bgCustom: '#0e1018', useGradientBg: false, borderWidth: 1, borderColor: 'rgba(255,255,255,0.09)', headingColor: '#ffffff', textColor: '#d4d8e8', accentColor: '#a78bfa' },
+                        },
+                        {
+                          name: 'Esmeralda Scrum',
+                          swatch: '#10b981',
+                          style: { bgCustom: '#071c17', useGradientBg: true, bgGradient2: '#0b2f26', bgAngle: 135, borderWidth: 1, borderColor: 'rgba(16,185,129,0.35)', headingColor: '#ffffff', textColor: '#d1fae5', accentColor: '#34d399' },
+                        },
+                        {
+                          name: 'Cian Cloud',
+                          swatch: '#06b6d4',
+                          style: { bgCustom: '#071724', useGradientBg: true, bgGradient2: '#0c273b', bgAngle: 135, borderWidth: 1, borderColor: 'rgba(56,189,248,0.35)', headingColor: '#ffffff', textColor: '#e0f2fe', accentColor: '#38bdf8' },
+                        },
+                        {
+                          name: 'Violeta Neon',
+                          swatch: '#a855f7',
+                          style: { bgCustom: '#1b0d33', useGradientBg: true, bgGradient2: '#2e1065', bgAngle: 135, borderWidth: 1, borderColor: 'rgba(168,85,247,0.45)', headingColor: '#ffffff', textColor: '#ede9fe', accentColor: '#c084fc' },
+                        },
+                        {
+                          name: 'Ámbar Dorado',
+                          swatch: '#f59e0b',
+                          style: { bgCustom: '#1c1507', useGradientBg: false, borderWidth: 1, borderColor: 'rgba(245,158,11,0.38)', headingColor: '#fef3c7', textColor: '#fde68a', accentColor: '#fbbf24' },
+                        },
+                        {
+                          name: 'Papel Claro',
+                          swatch: '#f8fafc',
+                          style: { bgCustom: '#f8fafc', useGradientBg: false, borderWidth: 1, borderColor: '#e2e8f0', headingColor: '#0f172a', textColor: '#334155', accentColor: '#7c3aed' },
+                        },
+                      ].map((pal) => (
+                        <button
+                          key={pal.name}
+                          type="button"
+                          onClick={() => updateSelectedStyle({ ...pal.style, paddingY: selectedBlock.style?.paddingY ?? 18, paddingX: selectedBlock.style?.paddingX ?? 20 })}
+                          className="cms-pill-toggle"
+                          style={{ justifyContent: 'flex-start', padding: '0.38rem 0.5rem', fontSize: '0.7rem', gap: '0.4rem' }}
+                        >
+                          <span style={{ width: 11, height: 11, borderRadius: '999px', background: pal.swatch, flexShrink: 0 }} />
+                          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{pal.name}</span>
+                        </button>
+                      ))}
                     </div>
 
                     <div className="cms-drawer-section-title">Tipografía Libre</div>
@@ -4658,6 +4888,107 @@ export default function CmsStudioEditor({
                           />
                         </div>
                       </>
+                    )}
+
+                    {/* TIMELINE */}
+                    {selectedBlock.type === 'timeline' && (
+                      <div className="cms-field-group">
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.4rem' }}>
+                          <label className="cms-label" style={{ margin: 0 }}>Hitos de Línea de Tiempo</label>
+                          <button
+                            type="button"
+                            className="cms-pill-toggle"
+                            style={{ padding: '0.2rem 0.55rem', fontSize: '0.7rem' }}
+                            onClick={() =>
+                              updateSelectedBlock({
+                                timelineItems: [
+                                  ...(selectedBlock.timelineItems || []),
+                                  { year: '2026', title: 'Nuevo hito', description: 'Describe este evento clave.', accent: '#a78bfa' },
+                                ],
+                              })
+                            }
+                          >
+                            + Hito
+                          </button>
+                        </div>
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
+                          {(selectedBlock.timelineItems || []).map((item, tIdx) => (
+                            <div
+                              key={tIdx}
+                              style={{
+                                padding: '0.65rem',
+                                borderRadius: '10px',
+                                background: 'rgba(255,255,255,0.03)',
+                                border: '1px solid rgba(255,255,255,0.08)',
+                                display: 'flex',
+                                flexDirection: 'column',
+                                gap: '0.4rem',
+                              }}
+                            >
+                              <div style={{ display: 'flex', gap: '0.4rem', alignItems: 'center' }}>
+                                <input
+                                  type="text"
+                                  className="cms-input"
+                                  style={{ width: 80, padding: '0.3rem 0.5rem', fontSize: '0.78rem' }}
+                                  value={item.year}
+                                  placeholder="Año"
+                                  onChange={(e) => {
+                                    const next = [...(selectedBlock.timelineItems || [])];
+                                    next[tIdx] = { ...item, year: e.target.value };
+                                    updateSelectedBlock({ timelineItems: next });
+                                  }}
+                                />
+                                <input
+                                  type="color"
+                                  value={item.accent || '#10b981'}
+                                  onChange={(e) => {
+                                    const next = [...(selectedBlock.timelineItems || [])];
+                                    next[tIdx] = { ...item, accent: e.target.value };
+                                    updateSelectedBlock({ timelineItems: next });
+                                  }}
+                                  style={{ width: 32, height: 28, border: 'none', background: 'transparent', cursor: 'pointer' }}
+                                />
+                                <button
+                                  type="button"
+                                  className="cms-mini-icon-btn"
+                                  style={{ marginLeft: 'auto' }}
+                                  onClick={() =>
+                                    updateSelectedBlock({
+                                      timelineItems: (selectedBlock.timelineItems || []).filter((_, i) => i !== tIdx),
+                                    })
+                                  }
+                                >
+                                  <Trash2 size={13} color="#f87171" />
+                                </button>
+                              </div>
+                              <input
+                                type="text"
+                                className="cms-input"
+                                style={{ padding: '0.35rem 0.5rem', fontSize: '0.8rem' }}
+                                value={item.title}
+                                placeholder="Título del hito"
+                                onChange={(e) => {
+                                  const next = [...(selectedBlock.timelineItems || [])];
+                                  next[tIdx] = { ...item, title: e.target.value };
+                                  updateSelectedBlock({ timelineItems: next });
+                                }}
+                              />
+                              <textarea
+                                rows={2}
+                                className="cms-textarea"
+                                style={{ padding: '0.35rem 0.5rem', fontSize: '0.78rem' }}
+                                value={item.description}
+                                placeholder="Descripción"
+                                onChange={(e) => {
+                                  const next = [...(selectedBlock.timelineItems || [])];
+                                  next[tIdx] = { ...item, description: e.target.value };
+                                  updateSelectedBlock({ timelineItems: next });
+                                }}
+                              />
+                            </div>
+                          ))}
+                        </div>
+                      </div>
                     )}
 
                     {/* DIVIDER */}

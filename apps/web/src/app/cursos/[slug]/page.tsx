@@ -35,6 +35,11 @@ import {
   Check,
   Video,
   FileText,
+  Search,
+  ExternalLink,
+  FolderDown,
+  Trophy,
+  Share2,
 } from 'lucide-react';
 import DashboardComponent from '../../DashboardComponent';
 import CmsBlockRenderer, { getVideoEmbedUrl } from '../../cms/CmsBlockRenderer';
@@ -125,10 +130,12 @@ export default function CourseStudentViewerPage() {
   const [restoredLastUnit, setRestoredLastUnit] = useState(false);
   const [theaterMode, setTheaterMode] = useState(false);
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
-  const [playerTab, setPlayerTab] = useState<'notes_content' | 'comments' | 'personal_notes' | 'review'>(
-    'notes_content'
-  );
+  const [playerTab, setPlayerTab] = useState<
+    'notes_content' | 'resources' | 'comments' | 'personal_notes' | 'review'
+  >('notes_content');
   const [sidebarOpenModules, setSidebarOpenModules] = useState<Record<string, boolean>>({});
+  const [syllabusSearch, setSyllabusSearch] = useState('');
+  const [readingProgress, setReadingProgress] = useState(0);
   const [recordsByKey, setRecordsByKey] = useState<Record<string, any>>({});
   const [solvedBlocksMap, setSolvedBlocksMap] = useState<Record<string, boolean>>({});
 
@@ -462,6 +469,47 @@ export default function CourseStudentViewerPage() {
     isUnitAccredited,
     allActivitiesSolved,
   ]);
+
+  // Barra fina de progreso de lectura al hacer scroll en el aula
+  useEffect(() => {
+    if (viewMode !== 'classroom') return;
+    const onScroll = () => {
+      const doc = document.documentElement;
+      const scrollTop = doc.scrollTop || document.body.scrollTop;
+      const scrollHeight = doc.scrollHeight - doc.clientHeight;
+      if (scrollHeight <= 40) {
+        setReadingProgress(0);
+        return;
+      }
+      setReadingProgress(Math.min(100, Math.max(0, Math.round((scrollTop / scrollHeight) * 100))));
+    };
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, [viewMode, currentFlatIdx, playerTab]);
+
+  // Atajos de teclado Alt + ← / Alt + → para navegar entre clases
+  useEffect(() => {
+    if (viewMode !== 'classroom') return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement)?.tagName?.toLowerCase();
+      if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+      if (!e.altKey) return;
+      if (e.key === 'ArrowLeft' && currentFlatIdx > 0) {
+        e.preventDefault();
+        setCurrentFlatIdx((i) => Math.max(0, i - 1));
+        setPlayerTab('notes_content');
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      } else if (e.key === 'ArrowRight' && !isNextDisabled && currentFlatIdx < flatLessons.length - 1) {
+        e.preventDefault();
+        setCurrentFlatIdx((i) => Math.min(flatLessons.length - 1, i + 1));
+        setPlayerTab('notes_content');
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [viewMode, currentFlatIdx, flatLessons.length, isNextDisabled]);
 
   const handleMarkBlockSolved = useCallback(
     (blkId: string) => {
@@ -1474,10 +1522,43 @@ export default function CourseStudentViewerPage() {
   // =========================================================
   const heroVideoInfo = heroVideoBlock ? getVideoEmbedUrl(heroVideoBlock.mediaUrl || '') : null;
 
+  const activeResources = (() => {
+    const list = [...(activeItem?.lesson.configuracion_pagina?.recursos || [])];
+    const labRepo = activeItem?.lesson.configuracion_actividad?.lab?.repoBaseUrl;
+    if (labRepo && !list.some((r) => r.url === labRepo)) {
+      list.push({
+        id: 'lab-repo',
+        titulo: 'Repositorio Plantilla del Laboratorio',
+        url: labRepo,
+        tipo: 'github',
+      });
+    }
+    return list.filter((r) => r.url && r.url.trim());
+  })();
+
+  const customAccent =
+    courseGov.color_acento && courseGov.color_acento !== '#9333ea'
+      ? courseGov.color_acento
+      : undefined;
+
+  const playerThemeStyle = customAccent
+    ? ({
+        '--ac-accent': customAccent,
+        '--ac-accent-bright': customAccent,
+        '--ac-accent-solid': customAccent,
+        '--ac-accent-soft': `${customAccent}24`,
+      } as React.CSSProperties)
+    : undefined;
+
+  const videoPosKey = activeItem ? `cp_video_pos_${slug}_${activeItem.unitKey}` : '';
+
   return (
-    <div className="ac-player-root">
+    <div className="ac-player-root" style={playerThemeStyle}>
       {/* HEADER COMPACTO EXCLUSIVO DEL PLAYER (SIN NAVBAR GIGANTE NI FOOTER) */}
       <header className="ac-player-topbar">
+        <div className="ac-reading-bar-track">
+          <div className="ac-reading-bar-fill" style={{ width: `${readingProgress}%` }} />
+        </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.85rem', minWidth: 0 }}>
           <Link
             href="/cursos"
@@ -1673,6 +1754,22 @@ export default function CourseStudentViewerPage() {
                         <video
                           src={heroVideoInfo.src}
                           controls
+                          onLoadedMetadata={(e) => {
+                            if (!videoPosKey) return;
+                            const saved = Number(localStorage.getItem(videoPosKey) || 0);
+                            if (saved > 2 && saved < e.currentTarget.duration - 2) {
+                              e.currentTarget.currentTime = saved;
+                            }
+                          }}
+                          onTimeUpdate={(e) => {
+                            if (!videoPosKey) return;
+                            if (Math.floor(e.currentTarget.currentTime) % 3 === 0) {
+                              localStorage.setItem(
+                                videoPosKey,
+                                String(Math.floor(e.currentTarget.currentTime))
+                              );
+                            }
+                          }}
                           style={{
                             position: 'absolute',
                             inset: 0,
@@ -1789,6 +1886,15 @@ export default function CourseStudentViewerPage() {
                         ? 'Laboratorio Práctico'
                         : 'Apuntes y Contenido'}
                   </button>
+                  {activeResources.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setPlayerTab('resources')}
+                      className={`ac-tab-btn ${playerTab === 'resources' ? 'active' : ''}`}
+                    >
+                      <FolderDown size={15} /> Recursos ({activeResources.length})
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => setPlayerTab('comments')}
@@ -1895,21 +2001,91 @@ export default function CourseStudentViewerPage() {
                           </div>
                         ) : (
                           <div className="cms-blocks-flow" style={{ gap: '1.35rem' }}>
-                            {contentBlocksWithoutHeroVideo.map((block) => (
-                              <div
-                                key={block.id}
-                                className={`cms-flow-w-${block.style?.boxWidth || 100}`}
-                              >
-                                <CmsBlockRenderer
-                                  block={block}
-                                  onActivitySolved={handleMarkBlockSolved}
-                                />
-                              </div>
-                            ))}
+                            {contentBlocksWithoutHeroVideo.map((block) => {
+                              const alignStyle: React.CSSProperties = {
+                                ...(block.style?.blockAlign === 'center'
+                                  ? { marginLeft: 'auto', marginRight: 'auto' }
+                                  : block.style?.blockAlign === 'right'
+                                    ? { marginLeft: 'auto' }
+                                    : {}),
+                                ...(block.style?.verticalAlign && block.style.verticalAlign !== 'stretch'
+                                  ? { alignSelf: block.style.verticalAlign }
+                                  : {}),
+                              };
+                              return (
+                                <div
+                                  key={block.id}
+                                  className={`cms-flow-w-${block.style?.boxWidth || 100}`}
+                                  style={alignStyle}
+                                >
+                                  <CmsBlockRenderer
+                                    block={block}
+                                    onActivitySolved={handleMarkBlockSolved}
+                                  />
+                                </div>
+                              );
+                            })}
                           </div>
                         )}
                       </>
                     )}
+                  </div>
+                )}
+
+                {/* TAB RECURSOS DESCARGABLES */}
+                {playerTab === 'resources' && (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+                    {activeResources.map((resItem) => (
+                      <a
+                        key={resItem.id}
+                        href={resItem.url}
+                        target="_blank"
+                        rel="noreferrer"
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: '1rem',
+                          padding: '1rem 1.2rem',
+                          borderRadius: '14px',
+                          background: 'var(--ac-surface)',
+                          border: '1px solid var(--ac-border)',
+                          textDecoration: 'none',
+                          color: '#ffffff',
+                        }}
+                      >
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', minWidth: 0 }}>
+                          <span
+                            style={{
+                              padding: '0.35rem 0.6rem',
+                              borderRadius: '8px',
+                              background: 'var(--ac-accent-soft)',
+                              color: 'var(--ac-accent-bright)',
+                              fontSize: '0.7rem',
+                              fontWeight: 800,
+                              textTransform: 'uppercase',
+                            }}
+                          >
+                            {resItem.tipo}
+                          </span>
+                          <div style={{ minWidth: 0 }}>
+                            <div style={{ fontWeight: 600, fontSize: '0.92rem' }}>{resItem.titulo}</div>
+                            <div
+                              style={{
+                                fontSize: '0.76rem',
+                                color: '#64748b',
+                                overflow: 'hidden',
+                                textOverflow: 'ellipsis',
+                                whiteSpace: 'nowrap',
+                              }}
+                            >
+                              {resItem.url}
+                            </div>
+                          </div>
+                        </div>
+                        <ExternalLink size={16} color="#94a3b8" style={{ flexShrink: 0 }} />
+                      </a>
+                    ))}
                   </div>
                 )}
 
@@ -2084,13 +2260,91 @@ export default function CourseStudentViewerPage() {
                   </form>
                 )}
 
-                {/* NAVEGACIÓN INFERIOR ANTERIOR / SIGUIENTE */}
+                {/* TARJETA DE GRADUACIÓN AL ALCANZAR 100% */}
+                {progressPercent >= 100 && (
+                  <div
+                    style={{
+                      marginTop: '2.5rem',
+                      padding: '1.75rem',
+                      borderRadius: '18px',
+                      background:
+                        'linear-gradient(135deg, rgba(16, 185, 129, 0.14), rgba(139, 92, 246, 0.14) 60%, #0e1018 100%)',
+                      border: '1px solid rgba(16, 185, 129, 0.4)',
+                      display: 'flex',
+                      flexWrap: 'wrap',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: '1.25rem',
+                    }}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
+                      <div
+                        style={{
+                          width: 52,
+                          height: 52,
+                          borderRadius: '14px',
+                          background: 'rgba(16, 185, 129, 0.18)',
+                          border: '1px solid rgba(16, 185, 129, 0.45)',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          flexShrink: 0,
+                        }}
+                      >
+                        <Trophy size={26} color="#34d399" />
+                      </div>
+                      <div>
+                        <div style={{ fontSize: '0.72rem', fontWeight: 700, color: '#34d399', textTransform: 'uppercase', letterSpacing: '0.08em' }}>
+                          ¡Graduación completada!
+                        </div>
+                        <h3 style={{ fontFamily: "'Outfit', sans-serif", fontSize: '1.3rem', margin: '0.15rem 0 0.25rem' }}>
+                          Completaste el 100% de {course.titulo}
+                        </h3>
+                        <p style={{ margin: 0, fontSize: '0.84rem', color: '#cbd5e1' }}>
+                          Acreditaste {completedUnitsCount} unidades y sumaste <strong>+{earnedPoints} XP</strong> a tu perfil.
+                        </p>
+                      </div>
+                    </div>
+
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.6rem' }}>
+                      {courseGov.otorga_certificado && (
+                        <button
+                          type="button"
+                          disabled={issuingCert}
+                          onClick={handleIssueCertificate}
+                          className="ac-btn-primary"
+                          style={{ background: '#10b981', color: '#052e16', fontWeight: 700 }}
+                        >
+                          <Award size={16} />
+                          {certificate ? 'Ver / Descargar Certificado' : 'Emitir Certificado Oficial'}
+                        </button>
+                      )}
+                      <a
+                        href={`https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(
+                          typeof window !== 'undefined'
+                            ? certificate
+                              ? `${window.location.origin}/certificados/${certificate.folio}`
+                              : window.location.href
+                            : ''
+                        )}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="ac-btn-ghost"
+                      >
+                        <Share2 size={15} /> Compartir logro
+                      </a>
+                    </div>
+                  </div>
+                )}
+
+                {/* NAVEGACIÓN INFERIOR ANTERIOR / SIGUIENTE + ATAJO */}
                 <div
                   style={{
-                    marginTop: '3rem',
+                    marginTop: '2.5rem',
                     paddingTop: '1.35rem',
                     borderTop: '1px solid var(--ac-border)',
                     display: 'flex',
+                    flexWrap: 'wrap',
                     alignItems: 'center',
                     justifyContent: 'space-between',
                     gap: '1rem',
@@ -2108,6 +2362,10 @@ export default function CourseStudentViewerPage() {
                   >
                     <ArrowLeft size={15} /> Clase anterior
                   </button>
+
+                  <span style={{ fontSize: '0.74rem', color: '#64748b' }}>
+                    Atajo: Alt + ← / →
+                  </span>
 
                   <button
                     type="button"
@@ -2179,17 +2437,32 @@ export default function CourseStudentViewerPage() {
             </div>
             <button
               type="button"
-              onClick={() => {
-                setMobileDrawerOpen(false);
-                if (typeof window !== 'undefined' && window.innerWidth > 1040) {
-                  setTheaterMode(true);
-                }
-              }}
+              onClick={() => setMobileDrawerOpen(false)}
+              className="ac-mobile-only-close"
               style={{ background: 'none', border: 'none', color: '#94a3b8', cursor: 'pointer', padding: 4 }}
-              title="Ocultar temario"
+              title="Cerrar temario"
             >
               <X size={17} />
             </button>
+          </div>
+
+          {/* Buscador rápido dentro del temario */}
+          <div style={{ padding: '0.65rem 0.85rem 0.2rem' }}>
+            <div style={{ position: 'relative' }}>
+              <Search
+                size={14}
+                color="#64748b"
+                style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)' }}
+              />
+              <input
+                type="text"
+                value={syllabusSearch}
+                onChange={(e) => setSyllabusSearch(e.target.value)}
+                placeholder="Buscar clase en el temario..."
+                className="ac-search-input"
+                style={{ padding: '0.48rem 0.75rem 0.48rem 2rem', fontSize: '0.78rem' }}
+              />
+            </div>
           </div>
 
           <div className="ac-player-sidebar-scroll">
@@ -2229,9 +2502,20 @@ export default function CourseStudentViewerPage() {
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.55rem' }}>
               {course.modulos.map((mod, mIdx) => {
-                const modOpen = Boolean(sidebarOpenModules[mod.id]);
+                const q = syllabusSearch.trim().toLowerCase();
+                const filteredLecs = q
+                  ? mod.lecciones.filter(
+                      (l) =>
+                        l.titulo.toLowerCase().includes(q) ||
+                        mod.titulo.toLowerCase().includes(q)
+                    )
+                  : mod.lecciones;
+                if (q && filteredLecs.length === 0) return null;
+
+                const modOpen = q ? true : Boolean(sidebarOpenModules[mod.id]);
                 const modUnits = flatLessons.filter((f) => f.modIdx === mIdx);
                 const modDone = modUnits.filter((u) => isUnitAccredited(u.unitKey)).length;
+                const modPct = modUnits.length > 0 ? Math.round((modDone / modUnits.length) * 100) : 0;
 
                 return (
                   <div
@@ -2256,35 +2540,57 @@ export default function CourseStudentViewerPage() {
                         color: '#ffffff',
                         display: 'flex',
                         justifyContent: 'space-between',
-                        alignItems: 'center',
+                        alignItems: 'flex-start',
                         gap: '0.5rem',
                         cursor: 'pointer',
                         textAlign: 'left',
                       }}
                     >
-                      <div style={{ minWidth: 0 }}>
-                        <div style={{ fontSize: '0.67rem', color: '#a78bfa', fontWeight: 700, textTransform: 'uppercase' }}>
-                          Módulo {mIdx + 1} · {modDone}/{modUnits.length}
+                      <div style={{ minWidth: 0, flex: 1 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem', marginBottom: '0.2rem' }}>
+                          <span style={{ fontSize: '0.67rem', color: 'var(--ac-accent-bright)', fontWeight: 700, textTransform: 'uppercase' }}>
+                            Módulo {mIdx + 1} · {modDone}/{modUnits.length}
+                          </span>
                         </div>
                         <div
                           style={{
                             fontSize: '0.84rem',
                             fontWeight: 600,
                             color: '#f1f5f9',
+                            lineHeight: 1.35,
+                            display: '-webkit-box',
+                            WebkitLineClamp: 2,
+                            WebkitBoxOrient: 'vertical',
                             overflow: 'hidden',
-                            textOverflow: 'ellipsis',
-                            whiteSpace: 'nowrap',
                           }}
                         >
                           {mod.titulo}
                         </div>
+                        <div
+                          style={{
+                            marginTop: '0.45rem',
+                            height: 3,
+                            borderRadius: 999,
+                            background: 'rgba(255,255,255,0.07)',
+                            overflow: 'hidden',
+                          }}
+                        >
+                          <div
+                            style={{
+                              height: '100%',
+                              width: `${modPct}%`,
+                              background: modPct >= 100 ? '#10b981' : 'var(--ac-accent)',
+                            }}
+                          />
+                        </div>
                       </div>
-                      {modOpen ? <ChevronUp size={15} color="#64748b" /> : <ChevronDown size={15} color="#64748b" />}
+                      {modOpen ? <ChevronUp size={15} color="#64748b" style={{ marginTop: 2 }} /> : <ChevronDown size={15} color="#64748b" style={{ marginTop: 2 }} />}
                     </button>
 
                     {modOpen && (
                       <div style={{ borderTop: '1px solid var(--ac-border)', padding: '0.35rem' }}>
-                        {mod.lecciones.map((lec, lIdx) => {
+                        {filteredLecs.map((lec) => {
+                          const lIdx = mod.lecciones.findIndex((orig) => orig.id === lec.id);
                           const fIdx = flatLessons.findIndex(
                             (f) => f.modIdx === mIdx && f.lecIdx === lIdx
                           );

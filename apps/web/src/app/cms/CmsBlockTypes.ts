@@ -28,7 +28,8 @@ export type BlockType =
   | 'cta_buttons'
   | 'embed'
   | 'code_challenge'
-  | 'fill_blank';
+  | 'fill_blank'
+  | 'timeline';
 
 export type UnitFormat = 'leccion' | 'examen' | 'laboratorio';
 
@@ -116,6 +117,20 @@ export interface StatItem {
   accent?: string;
 }
 
+export interface TimelineItem {
+  year: string;
+  title: string;
+  description: string;
+  accent?: string;
+}
+
+export interface LessonResource {
+  id: string;
+  titulo: string;
+  url: string;
+  tipo: 'pdf' | 'github' | 'slides' | 'link';
+}
+
 export interface TerminalLine {
   type: 'cmd' | 'out' | 'success' | 'warn';
   text: string;
@@ -169,6 +184,9 @@ export interface CanvasElement {
 
 export interface BlockBoxStyle {
   boxWidth?: 25 | 33 | 50 | 66 | 75 | 100;
+  blockAlign?: 'left' | 'center' | 'right';
+  verticalAlign?: 'stretch' | 'start' | 'center' | 'end';
+  shapePreset?: 'default' | 'rounded' | 'pill' | 'cut-corner' | 'left-accent' | 'glass' | 'floating';
   paddingY?: number;
   paddingX?: number;
   marginY?: number;
@@ -211,6 +229,7 @@ export interface LessonPageSettings {
   sheetBg?: string;
   pattern?: 'none' | 'grid' | 'dots';
   accentBorder?: string;
+  recursos?: LessonResource[];
 }
 
 export interface CmsBlock {
@@ -324,6 +343,9 @@ export interface CmsBlock {
   // Actividad Completar Código / Espacios (Fill in the blank)
   blankSentence?: string; // Usa [[respuesta]] para marcar huecos interactivos
   blankExplanation?: string;
+
+  // Línea de Tiempo Editorial
+  timelineItems?: TimelineItem[];
 }
 
 export interface CmsLesson {
@@ -846,6 +868,34 @@ export function createDefaultBlock(type: BlockType): CmsBlock {
           'Para levantar los servicios en segundo plano ejecutamos docker [[compose]] up [[-d]] en la terminal.',
         blankExplanation:
           'El subcomando compose orquesta múltiples contenedores y la bandera -d (detached) los mantiene corriendo en background.',
+      };
+    case 'timeline':
+      return {
+        id,
+        type,
+        timelineItems: [
+          {
+            year: '1986',
+            title: 'El artículo fundacional',
+            description:
+              'Takeuchi y Nonaka publican "The New New Product Development Game" en Harvard Business Review.',
+            accent: '#10b981',
+          },
+          {
+            year: '1995',
+            title: 'Formalización de Scrum',
+            description:
+              'Ken Schwaber y Jeff Sutherland presentan formalmente Scrum en la conferencia OOPSLA.',
+            accent: '#38bdf8',
+          },
+          {
+            year: '2001',
+            title: 'Manifiesto Ágil',
+            description:
+              'Diecisiete líderes de la industria firman el Manifiesto Ágil consolidando el movimiento global.',
+            accent: '#a78bfa',
+          },
+        ],
       };
   }
 }

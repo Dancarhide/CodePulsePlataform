@@ -541,13 +541,20 @@
   letter-spacing: -0.02em;
 }
 
-/* --- CLEAN TABS --- */
+/* --- CLEAN TABS (ZERO VERTICAL SCROLLBAR BUG) --- */
 .ac-tabs-bar {
   display: flex;
   gap: 0.35rem;
   border-bottom: 1px solid var(--ac-border);
   margin-bottom: 1.75rem;
   overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.ac-tabs-bar::-webkit-scrollbar {
+  display: none;
 }
 
 .ac-tab-btn {
@@ -565,6 +572,7 @@
   white-space: nowrap;
   transition: color 0.16s ease;
   font-family: inherit;
+  flex-shrink: 0;
 }
 
 .ac-tab-btn:hover {
@@ -580,10 +588,37 @@
   position: absolute;
   left: 0;
   right: 0;
-  bottom: -1px;
+  bottom: 0;
   height: 2px;
   background: var(--ac-accent-bright);
   border-radius: 2px;
+}
+
+/* --- READING PROGRESS BAR ON PLAYER HEADER --- */
+.ac-reading-bar-track {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 2px;
+  background: transparent;
+  pointer-events: none;
+}
+
+.ac-reading-bar-fill {
+  height: 100%;
+  background: linear-gradient(90deg, var(--ac-accent-solid), var(--ac-accent-bright));
+  transition: width 0.12s linear;
+}
+
+.ac-mobile-only-close {
+  display: none;
+}
+
+@media (max-width: 1040px) {
+  .ac-mobile-only-close {
+    display: inline-flex;
+  }
 }
 
 /* --- XP CELEBRATION TOAST --- */

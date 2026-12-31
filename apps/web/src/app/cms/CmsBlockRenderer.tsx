@@ -337,32 +337,95 @@ export default function CmsBlockRenderer({
       : {}),
   };
 
+  const shapeStyles: React.CSSProperties = (() => {
+    switch (st.shapePreset) {
+      case 'rounded':
+        return {
+          borderRadius: '28px',
+          padding: `${st.paddingY ?? 18}px ${st.paddingX ?? 22}px`,
+          background: st.bgCustom || 'rgba(14, 16, 24, 0.9)',
+          border: '1px solid rgba(255,255,255,0.09)',
+        };
+      case 'pill':
+        return {
+          borderRadius: '44px',
+          padding: `${st.paddingY ?? 18}px ${st.paddingX ?? 28}px`,
+          background: st.bgCustom || 'rgba(14, 16, 24, 0.92)',
+          border: '1px solid rgba(255,255,255,0.1)',
+        };
+      case 'cut-corner':
+        return {
+          clipPath: 'polygon(18px 0, 100% 0, 100% calc(100% - 18px), calc(100% - 18px) 100%, 0 100%, 0 18px)',
+          padding: `${st.paddingY ?? 20}px ${st.paddingX ?? 24}px`,
+          background: st.bgCustom || '#101320',
+          border: '1px solid rgba(167, 139, 250, 0.28)',
+        };
+      case 'left-accent':
+        return {
+          borderRadius: '0 14px 14px 0',
+          borderLeft: `4px solid ${st.accentColor || st.borderColor || '#8b5cf6'}`,
+          padding: `${st.paddingY ?? 16}px ${st.paddingX ?? 22}px`,
+          background: st.bgCustom || 'rgba(14, 16, 24, 0.88)',
+        };
+      case 'glass':
+        return {
+          borderRadius: `${st.borderRadius ?? 18}px`,
+          padding: `${st.paddingY ?? 20}px ${st.paddingX ?? 22}px`,
+          background: st.bgCustom || 'rgba(255, 255, 255, 0.04)',
+          backdropFilter: 'blur(14px)',
+          WebkitBackdropFilter: 'blur(14px)',
+          border: '1px solid rgba(255, 255, 255, 0.12)',
+        };
+      case 'floating':
+        return {
+          borderRadius: `${st.borderRadius ?? 20}px`,
+          padding: `${st.paddingY ?? 22}px ${st.paddingX ?? 24}px`,
+          background: st.bgCustom || '#111421',
+          border: '1px solid rgba(255, 255, 255, 0.1)',
+          boxShadow: '0 22px 52px rgba(0, 0, 0, 0.55)',
+        };
+      default:
+        return {};
+    }
+  })();
+
   const hasBoxWrapper =
     st.paddingY !== undefined ||
     st.paddingX !== undefined ||
     st.marginY !== undefined ||
     st.bgCustom ||
     st.useGradientBg ||
+    (st.shapePreset && st.shapePreset !== 'default') ||
     (st.borderWidth && st.borderWidth > 0) ||
     (st.shadowPreset && st.shadowPreset !== 'none');
 
   const wrapperStyle: React.CSSProperties = hasBoxWrapper
     ? {
-        padding: `${st.paddingY ?? 0}px ${st.paddingX ?? 0}px`,
-        margin: `${st.marginY ?? 0}px 0`,
-        background: st.useGradientBg
-          ? `linear-gradient(${st.bgAngle ?? 135}deg, ${st.bgCustom || '#4c1d95'}, ${
-              st.bgGradient2 || '#3b1b8c'
-            })`
-          : st.bgCustom || 'transparent',
-        border:
-          st.borderWidth && st.borderWidth > 0
-            ? `${st.borderWidth}px ${st.borderStyle || 'solid'} ${
-                st.borderColor || 'rgba(168,85,247,0.45)'
-              }`
-            : undefined,
-        borderRadius: st.borderRadius !== undefined ? `${st.borderRadius}px` : undefined,
-        boxShadow: getShadowCss(st.shadowPreset),
+        ...shapeStyles,
+        ...(st.paddingY !== undefined || st.paddingX !== undefined
+          ? { padding: `${st.paddingY ?? 0}px ${st.paddingX ?? 0}px` }
+          : {}),
+        ...(st.marginY !== undefined ? { margin: `${st.marginY}px 0` } : {}),
+        ...(st.useGradientBg
+          ? {
+              background: `linear-gradient(${st.bgAngle ?? 135}deg, ${st.bgCustom || '#4c1d95'}, ${
+                st.bgGradient2 || '#1e1b4b'
+              })`,
+            }
+          : st.bgCustom
+            ? { background: st.bgCustom }
+            : {}),
+        ...(st.borderWidth && st.borderWidth > 0
+          ? {
+              border: `${st.borderWidth}px ${st.borderStyle || 'solid'} ${
+                st.borderColor || 'rgba(255,255,255,0.14)'
+              }`,
+            }
+          : {}),
+        ...(st.borderRadius !== undefined ? { borderRadius: `${st.borderRadius}px` } : {}),
+        ...(st.shadowPreset && st.shadowPreset !== 'none'
+          ? { boxShadow: getShadowCss(st.shadowPreset) }
+          : {}),
       }
     : {};
 
@@ -1293,9 +1356,9 @@ export default function CmsBlockRenderer({
         return (
           <div
             style={{
-              borderRadius: '16px',
-              border: '1px solid rgba(168, 85, 247, 0.3)',
-              background: 'rgba(12, 6, 24, 0.92)',
+              borderRadius: '14px',
+              border: '1px solid rgba(255, 255, 255, 0.09)',
+              background: '#0e1018',
               overflow: 'hidden',
             }}
           >
@@ -1387,8 +1450,8 @@ export default function CmsBlockRenderer({
                   key={idx}
                   style={{
                     borderRadius: '12px',
-                    border: '1px solid rgba(168, 85, 247, 0.28)',
-                    background: 'rgba(14, 8, 26, 0.85)',
+                    border: '1px solid rgba(255, 255, 255, 0.08)',
+                    background: '#0e1018',
                     overflow: 'hidden',
                   }}
                 >
@@ -1493,10 +1556,10 @@ export default function CmsBlockRenderer({
                 <div
                   style={{
                     flex: 1,
-                    background: 'rgba(14, 8, 26, 0.85)',
-                    border: '1px solid rgba(168, 85, 247, 0.25)',
+                    background: '#0e1018',
+                    border: '1px solid rgba(255, 255, 255, 0.08)',
                     borderRadius: '14px',
-                    padding: '1.1rem 1.35rem',
+                    padding: '1.15rem 1.35rem',
                   }}
                 >
                   {step.badge && (
@@ -1534,49 +1597,128 @@ export default function CmsBlockRenderer({
       }
 
       case 'stats': {
-        const stats = block.stats || [];
+        const stats = (block.stats || []).filter(
+          (s) => (s.value && s.value.trim()) || (s.label && s.label.trim())
+        );
         return (
           <div
             style={{
               display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))',
               gap: '1rem',
+              width: '100%',
             }}
           >
             {stats.map((s, idx) => (
               <div
                 key={idx}
                 style={{
-                  background: 'rgba(14, 8, 26, 0.92)',
-                  border: `1px solid ${s.accent || 'rgba(168, 85, 247, 0.35)'}`,
-                  borderRadius: '16px',
-                  padding: '1.35rem 1.2rem',
-                  textAlign: 'center',
+                  background: '#0e1018',
+                  border: '1px solid rgba(255, 255, 255, 0.08)',
+                  borderTop: `3px solid ${s.accent || '#8b5cf6'}`,
+                  borderRadius: '14px',
+                  padding: '1.35rem 1.25rem',
+                  textAlign: 'left',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '0.45rem',
                 }}
               >
                 <div
                   style={{
                     fontFamily: "'Outfit', sans-serif",
-                    fontSize: '2.25rem',
+                    fontSize: '2.1rem',
                     fontWeight: 800,
-                    color: s.accent || '#c084fc',
+                    color: s.accent || '#a78bfa',
                     lineHeight: 1.05,
+                    letterSpacing: '-0.02em',
                   }}
                 >
                   {s.value}
                 </div>
                 <div
                   style={{
-                    marginTop: '0.4rem',
-                    fontSize: '0.8rem',
-                    fontWeight: 700,
-                    letterSpacing: '0.06em',
+                    fontSize: '0.88rem',
+                    fontWeight: 500,
+                    lineHeight: 1.55,
                     color: '#cbd5e1',
-                    textTransform: 'uppercase',
                   }}
                 >
                   {s.label}
                 </div>
+              </div>
+            ))}
+          </div>
+        );
+      }
+
+      case 'timeline': {
+        const items = block.timelineItems || [];
+        return (
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
+              gap: '1rem',
+              width: '100%',
+            }}
+          >
+            {items.map((item, idx) => (
+              <div
+                key={idx}
+                style={{
+                  position: 'relative',
+                  background: '#0e1018',
+                  border: '1px solid rgba(255, 255, 255, 0.08)',
+                  borderRadius: '16px',
+                  padding: '1.35rem 1.3rem',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '0.55rem',
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem' }}>
+                  <span
+                    style={{
+                      display: 'inline-block',
+                      padding: '0.22rem 0.7rem',
+                      borderRadius: '999px',
+                      background: `${item.accent || '#8b5cf6'}22`,
+                      border: `1px solid ${item.accent || '#8b5cf6'}66`,
+                      color: item.accent || '#c4b5fd',
+                      fontFamily: "'Outfit', sans-serif",
+                      fontSize: '0.82rem',
+                      fontWeight: 800,
+                    }}
+                  >
+                    {item.year}
+                  </span>
+                  <span style={{ fontSize: '0.72rem', color: '#475569', fontFamily: 'monospace' }}>
+                    {String(idx + 1).padStart(2, '0')}
+                  </span>
+                </div>
+                <h4
+                  style={{
+                    margin: 0,
+                    fontFamily: "'Outfit', sans-serif",
+                    fontSize: '1.08rem',
+                    fontWeight: 700,
+                    color: '#ffffff',
+                    lineHeight: 1.3,
+                  }}
+                >
+                  {renderRichInline(item.title)}
+                </h4>
+                <p
+                  style={{
+                    margin: 0,
+                    fontSize: '0.87rem',
+                    color: '#94a3b8',
+                    lineHeight: 1.6,
+                  }}
+                >
+                  {renderRichInline(item.description)}
+                </p>
               </div>
             ))}
           </div>
