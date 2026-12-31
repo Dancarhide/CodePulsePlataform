@@ -40,6 +40,8 @@ import {
 } from 'lucide-react';
 import DashboardComponent from '../DashboardComponent';
 import CmsStudioEditor from './CmsStudioEditor';
+import CmsCourseWizardModal from './CmsCourseWizardModal';
+import { getAuthHeaders } from '../lib/authHeaders';
 import {
   CmsCourse,
   CourseGovernanceConfig,
@@ -172,6 +174,7 @@ export default function CmsPage() {
   const [openingId, setOpeningId] = useState<string | null>(null);
   const [busyCourseId, setBusyCourseId] = useState<string | null>(null);
   const [editingCourse, setEditingCourse] = useState<CmsCourse | null>(null);
+  const [showWizard, setShowWizard] = useState(false);
 
   // Pestaña superior
   const [activeTab, setActiveTab] = useState<'cursos' | 'revisiones'>('cursos');
@@ -215,7 +218,10 @@ export default function CmsPage() {
   const loadCourses = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await fetch('/api/v1/cms/courses', { cache: 'no-store' });
+      const res = await fetch('/api/v1/cms/courses', {
+        cache: 'no-store',
+        headers: getAuthHeaders(),
+      });
       const data = await res.json();
       if (Array.isArray(data.courses)) {
         setCourses(data.courses);
@@ -230,7 +236,10 @@ export default function CmsPage() {
   const loadSubmissions = useCallback(async () => {
     setLoadingSubs(true);
     try {
-      const res = await fetch('/api/v1/cms/evaluations?admin=true', { cache: 'no-store' });
+      const res = await fetch('/api/v1/cms/evaluations?admin=true', {
+        cache: 'no-store',
+        headers: getAuthHeaders(),
+      });
       const data = await res.json();
       if (Array.isArray(data.submissions)) {
         setSubmissions(data.submissions);
@@ -267,7 +276,7 @@ export default function CmsPage() {
     try {
       const res = await fetch('/api/v1/cms/courses', {
         method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ id: courseId, ...payload }),
       });
       if (res.ok) {
@@ -303,7 +312,7 @@ export default function CmsPage() {
     try {
       const res = await fetch('/api/v1/cms/courses', {
         method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ id: course.id, action: 'duplicate' }),
       });
       if (res.ok) {
@@ -336,7 +345,7 @@ export default function CmsPage() {
     try {
       const res = await fetch('/api/v1/cms/courses', {
         method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
           id: configModalCourse.id,
           titulo: modalDraft.titulo.trim() || configModalCourse.titulo,
@@ -381,7 +390,7 @@ export default function CmsPage() {
     try {
       const res = await fetch('/api/v1/cms/evaluations', {
         method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
           id: submissionId,
           estado: nuevoEstado,
@@ -434,7 +443,10 @@ export default function CmsPage() {
     if (!courseId) return;
     setOpeningId(courseId);
     try {
-      const res = await fetch(`/api/v1/cms/courses?id=${courseId}`, { cache: 'no-store' });
+      const res = await fetch(`/api/v1/cms/courses?id=${courseId}`, {
+        cache: 'no-store',
+        headers: getAuthHeaders(),
+      });
       const data = await res.json();
       if (data.course) {
         setEditingCourse(data.course);
@@ -451,7 +463,10 @@ export default function CmsPage() {
     const ok = window.confirm(`¿Seguro que deseas enviar a la papelera el curso "${title}"?`);
     if (!ok) return;
     try {
-      await fetch(`/api/v1/cms/courses?id=${courseId}`, { method: 'DELETE' });
+      await fetch(`/api/v1/cms/courses?id=${courseId}`, {
+        method: 'DELETE',
+        headers: getAuthHeaders(),
+      });
       await loadCourses();
     } catch (err) {
       console.error('Error eliminando curso:', err);
@@ -648,7 +663,7 @@ export default function CmsPage() {
 
             <button
               type="button"
-              onClick={handleCreateNew}
+              onClick={() => setShowWizard(true)}
               style={{
                 display: 'inline-flex',
                 alignItems: 'center',
@@ -667,7 +682,7 @@ export default function CmsPage() {
                 boxShadow: '0 10px 28px rgba(160, 0, 255, 0.3)',
               }}
             >
-              <Plus size={18} /> Crear Nuevo Curso
+              <Sparkles size={18} /> Crear Curso (Fácil / IA)
             </button>
           </div>
         </div>
@@ -1686,7 +1701,7 @@ export default function CmsPage() {
                 {courses.length === 0 ? (
                   <button
                     type="button"
-                    onClick={handleCreateNew}
+                    onClick={() => setShowWizard(true)}
                     style={{
                       display: 'inline-flex',
                       alignItems: 'center',
@@ -3212,6 +3227,15 @@ export default function CmsPage() {
               </div>
             </div>
           </div>
+        )}
+        {showWizard && (
+          <CmsCourseWizardModal
+            onClose={() => setShowWizard(false)}
+            onComplete={(generatedCourse) => {
+              setShowWizard(false);
+              setEditingCourse(generatedCourse);
+            }}
+          />
         )}
       </div>
     </DashboardComponent>

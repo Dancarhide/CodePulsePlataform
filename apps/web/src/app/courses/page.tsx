@@ -1,3 +1,5 @@
+import { redirect } from 'next/navigation';
+
 export default function CoursesPage() {
-  return null;
+  redirect('/cursos');
 }

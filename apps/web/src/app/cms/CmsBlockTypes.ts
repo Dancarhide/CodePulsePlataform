@@ -370,6 +370,7 @@ export interface CourseGovernanceConfig {
   etiquetas?: string[];
   requisitos_previos?: string;
   codigo_acceso?: string;
+  requiere_codigo_acceso?: boolean;
   mensaje_pausa?: string;
   color_acento?: string;
 }
@@ -391,6 +392,9 @@ export interface CmsCourse {
   total_laboratorios?: number;
   total_puntos?: number;
   duracion_total_minutos?: number;
+  promedio_calificacion?: number;
+  total_resenas?: number;
+  total_inscritos?: number;
   modulos: CmsModule[];
 }
 
@@ -413,6 +417,7 @@ export function resolveCourseGovernance(course: Partial<CmsCourse>): Required<Co
     etiquetas: Array.isArray(cfg.etiquetas) ? cfg.etiquetas : [],
     requisitos_previos: cfg.requisitos_previos || '',
     codigo_acceso: cfg.codigo_acceso || '',
+    requiere_codigo_acceso: Boolean(cfg.requiere_codigo_acceso || cfg.codigo_acceso?.trim()),
     mensaje_pausa:
       cfg.mensaje_pausa ||
       'Este curso se encuentra temporalmente en mantenimiento y actualización de contenidos. Vuelve pronto.',
@@ -554,8 +559,8 @@ export function createDefaultBlock(type: BlockType): CmsBlock {
       return {
         id,
         type,
-        mediaUrl: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
-        caption: 'Video explicativo de la sesión.',
+        mediaUrl: '',
+        caption: 'Video explicativo de la sesión (pega tu enlace de YouTube, Vimeo, Loom, Google Drive o MP4).',
       };
     case 'list':
       return {

@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { neonQuery } from '../../auth/_db';
+import { neonQuery, getAuthUser, isStaffUser } from '../../auth/_db';
 
 let schemaInitialized = false;
 
@@ -15,6 +15,36 @@ async function ensureCmsSchema() {
     await neonQuery(`ALTER TABLE lecciones ADD COLUMN IF NOT EXISTS peso_puntos INT DEFAULT 10;`);
     await neonQuery(`ALTER TABLE lecciones ADD COLUMN IF NOT EXISTS clave_estable VARCHAR(120);`);
     await neonQuery(`ALTER TABLE lecciones ADD COLUMN IF NOT EXISTS configuracion_actividad JSONB DEFAULT '{}'::jsonb;`);
+    await neonQuery(`
+      CREATE TABLE IF NOT EXISTS resenas_curso_cms (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        curso_slug VARCHAR(150) NOT NULL,
+        usuario_correo VARCHAR(255) NOT NULL,
+        usuario_nombre VARCHAR(150),
+        calificacion INT NOT NULL CHECK (calificacion >= 1 AND calificacion <= 5),
+        comentario TEXT DEFAULT '',
+        creado_en TIMESTAMPTZ DEFAULT NOW(),
+        actualizado_en TIMESTAMPTZ DEFAULT NOW(),
+        UNIQUE(curso_slug, usuario_correo)
+      );
+    `);
+    await neonQuery(`
+      CREATE TABLE IF NOT EXISTS inscripciones_curso_cms (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        curso_slug VARCHAR(150) NOT NULL,
+        curso_id UUID,
+        usuario_correo VARCHAR(255) NOT NULL,
+        usuario_nombre VARCHAR(150),
+        progreso_porcentaje FLOAT DEFAULT 0,
+        completado BOOLEAN DEFAULT FALSE,
+        ultima_unidad_clave VARCHAR(120),
+        bloques_resueltos JSONB DEFAULT '{}'::jsonb,
+        fecha_inicio TIMESTAMPTZ DEFAULT NOW(),
+        fecha_completado TIMESTAMPTZ,
+        actualizado_en TIMESTAMPTZ DEFAULT NOW(),
+        UNIQUE(curso_slug, usuario_correo)
+      );
+    `);
     schemaInitialized = true;
   } catch (err) {
     console.warn('Schema check warning:', err);
@@ -32,6 +62,43 @@ function parseJsonObject(val: any): Record<string, any> {
     }
   }
   return {};
+}
+
+function sanitizeCourseConfigForStudent(cfg: Record<string, any>, isStaff: boolean): Record<string, any> {
+  const hasPin = Boolean(typeof cfg.codigo_acceso === 'string' && cfg.codigo_acceso.trim().length > 0);
+  if (isStaff) {
+    return {
+      ...cfg,
+      requiere_codigo_acceso: hasPin,
+    };
+  }
+  const { codigo_acceso: _removed, ...safeCfg } = cfg;
+  return {
+    ...safeCfg,
+    requiere_codigo_acceso: hasPin,
+  };
+}
+
+function sanitizeActivityConfigForStudent(actCfg: Record<string, any>, isStaff: boolean): Record<string, any> {
+  if (isStaff || !actCfg || !actCfg.exam) return actCfg;
+  const exam = actCfg.exam;
+  if (!Array.isArray(exam.preguntas)) return actCfg;
+  return {
+    ...actCfg,
+    exam: {
+      ...exam,
+      preguntas: exam.preguntas.map((q: any) => {
+        const {
+          correctIndex: _ci,
+          correctIndices: _cis,
+          expectedCommand: _ec,
+          explanation: _exp,
+          ...publicQuestion
+        } = q;
+        return publicQuestion;
+      }),
+    },
+  };
 }
 
 async function getOrCreateAdminAuthorId(): Promise<string> {
@@ -55,6 +122,9 @@ async function getOrCreateAdminAuthorId(): Promise<string> {
 export async function GET(request: Request) {
   try {
     await ensureCmsSchema();
+    const authUser = getAuthUser(request);
+    const staff = isStaffUser(authUser);
+
     const { searchParams } = new URL(request.url);
     const id = searchParams.get('id');
     const slug = searchParams.get('slug');
@@ -63,15 +133,34 @@ export async function GET(request: Request) {
     // Obtener un curso completo con módulos y lecciones (por id o slug)
     if (id || slug) {
       const { rows: courseRows } = id
-        ? await neonQuery(`SELECT * FROM cursos WHERE id = $1 AND eliminado_en IS NULL LIMIT 1;`, [id])
-        : await neonQuery(`SELECT * FROM cursos WHERE slug = $1 AND eliminado_en IS NULL LIMIT 1;`, [slug]);
+        ? await neonQuery(
+            `SELECT c.*,
+                    (SELECT COALESCE(ROUND(AVG(r.calificacion)::numeric, 1), 0)::float FROM resenas_curso_cms r WHERE r.curso_slug = c.slug) AS promedio_calificacion,
+                    (SELECT COUNT(*)::int FROM resenas_curso_cms r WHERE r.curso_slug = c.slug) AS total_resenas,
+                    (SELECT COUNT(*)::int FROM inscripciones_curso_cms i WHERE i.curso_slug = c.slug) AS total_inscritos
+               FROM cursos c
+              WHERE c.id = $1 AND c.eliminado_en IS NULL
+              LIMIT 1;`,
+            [id]
+          )
+        : await neonQuery(
+            `SELECT c.*,
+                    (SELECT COALESCE(ROUND(AVG(r.calificacion)::numeric, 1), 0)::float FROM resenas_curso_cms r WHERE r.curso_slug = c.slug) AS promedio_calificacion,
+                    (SELECT COUNT(*)::int FROM resenas_curso_cms r WHERE r.curso_slug = c.slug) AS total_resenas,
+                    (SELECT COUNT(*)::int FROM inscripciones_curso_cms i WHERE i.curso_slug = c.slug) AS total_inscritos
+               FROM cursos c
+              WHERE c.slug = $1 AND c.eliminado_en IS NULL
+              LIMIT 1;`,
+            [slug]
+          );
 
       if (courseRows.length === 0) {
         return NextResponse.json({ detail: 'Curso no encontrado.' }, { status: 404 });
       }
 
       const course = courseRows[0];
-      const configuracionCurso = parseJsonObject(course.configuracion_curso);
+      const rawConfig = parseJsonObject(course.configuracion_curso);
+      const configuracionCurso = sanitizeCourseConfigForStudent(rawConfig, staff);
 
       const { rows: modules } = await neonQuery(
         `SELECT * FROM modulos WHERE id_curso = $1 ORDER BY orden ASC;`,
@@ -109,7 +198,10 @@ export async function GET(request: Request) {
               ? JSON.parse(l.contenido_bloques)
               : [],
             configuracion_pagina: parseJsonObject(l.configuracion_pagina),
-            configuracion_actividad: parseJsonObject(l.configuracion_actividad),
+            configuracion_actividad: sanitizeActivityConfigForStudent(
+              parseJsonObject(l.configuracion_actividad),
+              staff
+            ),
           })),
       }));
 
@@ -122,10 +214,18 @@ export async function GET(request: Request) {
       });
     }
 
+    // Si solicita todos los cursos (incluidos borradores/archivados), exige ser staff
+    if (!publishedOnly && !staff) {
+      return NextResponse.json(
+        { detail: 'No autorizado para listar cursos privados del CMS.' },
+        { status: 403 }
+      );
+    }
+
     // Listar cursos con métricas completas para administración y catálogo
     const whereClause = publishedOnly
       ? `WHERE c.eliminado_en IS NULL
-           AND COALESCE(c.configuracion_curso->>'visibilidad', 'publico') = 'publico'
+           AND COALESCE(c.configuracion_curso->>'visibilidad', 'publico') IN ('publico', 'solo_miembros')
            AND (
              (c.publicado = true AND COALESCE(c.configuracion_curso->>'estado_curso', 'publicado') = 'publicado')
              OR COALESCE(c.configuracion_curso->>'estado_curso', '') = 'proximamente'
@@ -139,7 +239,10 @@ export async function GET(request: Request) {
               (SELECT COUNT(*)::int FROM lecciones l INNER JOIN modulos m ON m.id = l.id_modulo WHERE m.id_curso = c.id AND (l.formato_unidad = 'examen' OR l.tipo = 'examen')) AS total_examenes,
               (SELECT COUNT(*)::int FROM lecciones l INNER JOIN modulos m ON m.id = l.id_modulo WHERE m.id_curso = c.id AND l.formato_unidad = 'laboratorio') AS total_laboratorios,
               (SELECT COALESCE(SUM(COALESCE(l.peso_puntos, 10)), 0)::int FROM lecciones l INNER JOIN modulos m ON m.id = l.id_modulo WHERE m.id_curso = c.id) AS total_puntos,
-              (SELECT COALESCE(SUM(COALESCE(l.duracion_estimada_minutos, 10)), 0)::int FROM lecciones l INNER JOIN modulos m ON m.id = l.id_modulo WHERE m.id_curso = c.id) AS duracion_total_minutos
+              (SELECT COALESCE(SUM(COALESCE(l.duracion_estimada_minutos, 10)), 0)::int FROM lecciones l INNER JOIN modulos m ON m.id = l.id_modulo WHERE m.id_curso = c.id) AS duracion_total_minutos,
+              (SELECT COALESCE(ROUND(AVG(r.calificacion)::numeric, 1), 0)::float FROM resenas_curso_cms r WHERE r.curso_slug = c.slug) AS promedio_calificacion,
+              (SELECT COUNT(*)::int FROM resenas_curso_cms r WHERE r.curso_slug = c.slug) AS total_resenas,
+              (SELECT COUNT(*)::int FROM inscripciones_curso_cms i WHERE i.curso_slug = c.slug) AS total_inscritos
          FROM cursos c
          ${whereClause}
         ORDER BY c.creado_en DESC;`
@@ -147,7 +250,10 @@ export async function GET(request: Request) {
 
     const courses = rawCourses.map((c) => ({
       ...c,
-      configuracion_curso: parseJsonObject(c.configuracion_curso),
+      configuracion_curso: sanitizeCourseConfigForStudent(
+        parseJsonObject(c.configuracion_curso),
+        staff && !publishedOnly
+      ),
     }));
 
     return NextResponse.json({ courses });
@@ -162,6 +268,14 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
+    const authUser = getAuthUser(request);
+    if (!isStaffUser(authUser)) {
+      return NextResponse.json(
+        { detail: 'Requiere permisos de administrador o instructor.' },
+        { status: authUser ? 403 : 401 }
+      );
+    }
+
     await ensureCmsSchema();
     const body = await request.json();
     const {
@@ -189,9 +303,14 @@ export async function POST(request: Request) {
       : 'principiante';
 
     const cleanConfig = parseJsonObject(configuracion_curso);
+    delete cleanConfig.requiere_codigo_acceso;
     const resolvedPublished = Boolean(publicado);
-    // Sincronizar estado_curso con el switch de publicado si venían desalineados
-    if (resolvedPublished && (!cleanConfig.estado_curso || cleanConfig.estado_curso === 'borrador' || cleanConfig.estado_curso === 'pausado')) {
+    if (
+      resolvedPublished &&
+      (!cleanConfig.estado_curso ||
+        cleanConfig.estado_curso === 'borrador' ||
+        cleanConfig.estado_curso === 'pausado')
+    ) {
       cleanConfig.estado_curso = 'publicado';
     } else if (!resolvedPublished && cleanConfig.estado_curso === 'publicado') {
       cleanConfig.estado_curso = 'borrador';
@@ -225,7 +344,6 @@ export async function POST(request: Request) {
         ]
       );
 
-      // Reemplazar estructura de módulos y lecciones para mantener sincronía exacta con el lienzo
       await neonQuery(
         `DELETE FROM progreso_lecciones WHERE id_leccion IN (
            SELECT l.id FROM lecciones l INNER JOIN modulos m ON m.id = l.id_modulo WHERE m.id_curso = $1
@@ -265,7 +383,6 @@ export async function POST(request: Request) {
       courseId = String(inserted[0].id);
     }
 
-    // Insertar módulos y sus lecciones con bloques JSONB
     for (let mIdx = 0; mIdx < modulos.length; mIdx++) {
       const mod = modulos[mIdx];
       const { rows: modInserted } = await neonQuery(
@@ -332,6 +449,14 @@ export async function POST(request: Request) {
 
 export async function PATCH(request: Request) {
   try {
+    const authUser = getAuthUser(request);
+    if (!isStaffUser(authUser)) {
+      return NextResponse.json(
+        { detail: 'Requiere permisos de administrador o instructor.' },
+        { status: authUser ? 403 : 401 }
+      );
+    }
+
     await ensureCmsSchema();
     const body = await request.json();
     const { id, action } = body;
@@ -352,7 +477,6 @@ export async function PATCH(request: Request) {
     const current = existingRows[0];
     const currentCfg = parseJsonObject(current.configuracion_curso);
 
-    // Acción rápida: Duplicar curso completo como Borrador
     if (action === 'duplicate') {
       const suffix = Math.floor(100 + Math.random() * 900);
       const cloneSlug = `${current.slug}-copia-${suffix}`.slice(0, 145);
@@ -427,8 +551,8 @@ export async function PATCH(request: Request) {
       });
     }
 
-    // Actualización rápida de estado, visibilidad o configuración general sin tocar el temario
     const incomingCfg = body.configuracion_curso ? parseJsonObject(body.configuracion_curso) : {};
+    delete incomingCfg.requiere_codigo_acceso;
     const nextCfg = {
       ...currentCfg,
       ...incomingCfg,
@@ -494,6 +618,14 @@ export async function PATCH(request: Request) {
 
 export async function DELETE(request: Request) {
   try {
+    const authUser = getAuthUser(request);
+    if (!isStaffUser(authUser)) {
+      return NextResponse.json(
+        { detail: 'Requiere permisos de administrador o instructor.' },
+        { status: authUser ? 403 : 401 }
+      );
+    }
+
     await ensureCmsSchema();
     const { searchParams } = new URL(request.url);
     const id = searchParams.get('id');

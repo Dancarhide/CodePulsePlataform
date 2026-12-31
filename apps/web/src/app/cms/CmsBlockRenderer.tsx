@@ -20,19 +20,51 @@ import {
 } from 'lucide-react';
 import { BlockBoxStyle, CmsBlock } from './CmsBlockTypes';
 import CmsFreeCanvasBlock from './CmsFreeCanvasBlock';
+import { getAuthHeaders } from '../lib/authHeaders';
 
-function getYoutubeEmbedUrl(url: string): string | null {
-  if (!url) return null;
+function getVideoEmbedUrl(url: string): { kind: 'iframe' | 'direct' | 'empty'; src: string; provider?: string } {
+  const clean = (url || '').trim();
+  if (!clean) return { kind: 'empty', src: '' };
   try {
-    if (url.includes('youtube.com/embed/')) return url;
-    const shortMatch = url.match(/youtu\.be\/([a-zA-Z0-9_-]{6,})/);
-    if (shortMatch) return `https://www.youtube.com/embed/${shortMatch[1]}`;
-    const watchMatch = url.match(/[?&]v=([a-zA-Z0-9_-]{6,})/);
-    if (watchMatch) return `https://www.youtube.com/embed/${watchMatch[1]}`;
+    // YouTube (watch, youtu.be, shorts, embed)
+    if (clean.includes('youtube.com/embed/')) {
+      return { kind: 'iframe', src: clean, provider: 'YouTube' };
+    }
+    const ytShort = clean.match(/youtu\.be\/([a-zA-Z0-9_-]{6,})/);
+    if (ytShort) {
+      return { kind: 'iframe', src: `https://www.youtube.com/embed/${ytShort[1]}`, provider: 'YouTube' };
+    }
+    const ytShortsPath = clean.match(/youtube\.com\/shorts\/([a-zA-Z0-9_-]{6,})/);
+    if (ytShortsPath) {
+      return { kind: 'iframe', src: `https://www.youtube.com/embed/${ytShortsPath[1]}`, provider: 'YouTube' };
+    }
+    const ytWatch = clean.match(/[?&]v=([a-zA-Z0-9_-]{6,})/);
+    if (ytWatch && clean.includes('youtube')) {
+      return { kind: 'iframe', src: `https://www.youtube.com/embed/${ytWatch[1]}`, provider: 'YouTube' };
+    }
+
+    // Vimeo
+    const vimeoMatch = clean.match(/vimeo\.com\/(?:video\/)?(\d+)/);
+    if (vimeoMatch) {
+      return { kind: 'iframe', src: `https://player.vimeo.com/video/${vimeoMatch[1]}`, provider: 'Vimeo' };
+    }
+
+    // Loom
+    const loomMatch = clean.match(/loom\.com\/(?:share|embed)\/([a-zA-Z0-9]+)/);
+    if (loomMatch) {
+      return { kind: 'iframe', src: `https://www.loom.com/embed/${loomMatch[1]}`, provider: 'Loom' };
+    }
+
+    // Google Drive
+    const driveMatch = clean.match(/drive\.google\.com\/file\/d\/([a-zA-Z0-9_-]+)/);
+    if (driveMatch) {
+      return { kind: 'iframe', src: `https://drive.google.com/file/d/${driveMatch[1]}/preview`, provider: 'Google Drive' };
+    }
+
+    return { kind: 'direct', src: clean, provider: 'Video' };
   } catch {
-    return null;
+    return { kind: 'direct', src: clean };
   }
-  return null;
 }
 
 /**
@@ -785,23 +817,64 @@ export default function CmsBlockRenderer({
         );
 
       case 'video': {
-        const ytUrl = getYoutubeEmbedUrl(block.mediaUrl || '');
+        const videoInfo = getVideoEmbedUrl(block.mediaUrl || '');
         return (
           <div style={{ width: '100%' }}>
             <div
               style={{
                 position: 'relative',
                 width: '100%',
-                paddingTop: '56.25%',
+                paddingTop: videoInfo.kind === 'empty' ? '0' : '56.25%',
                 borderRadius: '16px',
                 overflow: 'hidden',
-                border: '1px solid rgba(168, 85, 247, 0.35)',
-                background: '#05020a',
+                border:
+                  videoInfo.kind === 'empty'
+                    ? '1.5px dashed rgba(160, 102, 255, 0.55)'
+                    : '1px solid rgba(168, 85, 247, 0.35)',
+                background:
+                  videoInfo.kind === 'empty'
+                    ? 'linear-gradient(135deg, rgba(24, 11, 46, 0.92), rgba(10, 5, 22, 0.95))'
+                    : '#05020a',
               }}
             >
-              {ytUrl ? (
+              {videoInfo.kind === 'empty' ? (
+                <div
+                  style={{
+                    padding: '2.5rem 1.5rem',
+                    textAlign: 'center',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'center',
+                    gap: '0.65rem',
+                  }}
+                >
+                  <div
+                    style={{
+                      width: 56,
+                      height: 56,
+                      borderRadius: '16px',
+                      background: 'rgba(160, 0, 255, 0.2)',
+                      border: '1px solid #a066ff',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      fontSize: '1.5rem',
+                    }}
+                  >
+                    🎥
+                  </div>
+                  <div style={{ fontFamily: "'Outfit', sans-serif", fontWeight: 800, fontSize: '1.08rem', color: '#ffffff' }}>
+                    Espacio Listo para tu Video de Clase
+                  </div>
+                  <p style={{ margin: 0, maxWidth: 460, fontSize: '0.84rem', color: '#cbd5e1', lineHeight: 1.55 }}>
+                    {editable
+                      ? 'Haz clic en este bloque y pega la URL de YouTube, Vimeo, Loom, Google Drive o un archivo .mp4 en el panel derecho.'
+                      : 'El video de esta clase estará disponible muy pronto.'}
+                  </p>
+                </div>
+              ) : videoInfo.kind === 'iframe' ? (
                 <iframe
-                  src={ytUrl}
+                  src={videoInfo.src}
                   title={block.caption || 'Video'}
                   allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
                   allowFullScreen
@@ -815,14 +888,15 @@ export default function CmsBlockRenderer({
                 />
               ) : (
                 <video
-                  src={block.mediaUrl}
+                  src={videoInfo.src}
                   controls
                   style={{
                     position: 'absolute',
                     inset: 0,
                     width: '100%',
                     height: '100%',
-                    objectFit: 'cover',
+                    objectFit: 'contain',
+                    background: '#000000',
                   }}
                 />
               )}
@@ -1737,7 +1811,50 @@ export default function CmsBlockRenderer({
 
       case 'code_challenge': {
         const expected = block.challengeExpectedTokens || [];
-        const runChallenge = () => {
+        const runChallenge = async () => {
+          // Intentar ejecución real / validación en el sandbox del servidor
+          const headers = getAuthHeaders({ 'Content-Type': 'application/json' });
+          if (headers.Authorization) {
+            try {
+              const res = await fetch('/api/v1/cms/run-code', {
+                method: 'POST',
+                headers,
+                body: JSON.stringify({
+                  code: challengeInput,
+                  language: block.challengeLanguage || 'javascript',
+                  expectedTokens: expected,
+                }),
+              });
+              if (res.ok) {
+                const data = await res.json();
+                const outLines = [
+                  ...(Array.isArray(data.stdout) ? data.stdout : []),
+                  ...(Array.isArray(data.stderr) ? data.stderr.map((e: string) => `[ERROR] ${e}`) : []),
+                ];
+                if (data.ok && challengeInput.trim().length > 2) {
+                  const summary = block.challengeSuccessMsg || '¡Reto superado! Actividad acreditada.';
+                  setChallengeResult({
+                    ok: true,
+                    msg: outLines.length > 0 ? `${summary}\n${outLines.join('\n')}` : summary,
+                  });
+                  onActivitySolved?.(block.id);
+                  return;
+                } else {
+                  const failedChecks = Array.isArray(data.checks)
+                    ? data.checks.filter((c: any) => !c.ok).map((c: any) => c.message)
+                    : [];
+                  setChallengeResult({
+                    ok: false,
+                    msg: [...failedChecks, ...outLines].join('\n') || 'Revisa tu solución e intenta nuevamente.',
+                  });
+                  return;
+                }
+              }
+            } catch {
+              // fallback local
+            }
+          }
+
           const missing = expected.filter(
             (tk) => !challengeInput.toLowerCase().includes(tk.toLowerCase())
           );
@@ -1801,6 +1918,16 @@ export default function CmsBlockRenderer({
               rows={5}
               value={challengeInput}
               onChange={(e) => setChallengeInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Tab') {
+                  e.preventDefault();
+                  const start = e.currentTarget.selectionStart;
+                  const end = e.currentTarget.selectionEnd;
+                  const nextVal =
+                    challengeInput.substring(0, start) + '  ' + challengeInput.substring(end);
+                  setChallengeInput(nextVal);
+                }
+              }}
               style={{
                 width: '100%',
                 background: '#040208',
@@ -1873,6 +2000,7 @@ export default function CmsBlockRenderer({
                   color: challengeResult.ok ? '#6ee7b7' : '#fca5a5',
                   fontSize: '0.85rem',
                   fontFamily: 'monospace',
+                  whiteSpace: 'pre-wrap',
                 }}
               >
                 {challengeResult.msg}

@@ -31,6 +31,7 @@ import {
   createDefaultLabConfig,
 } from './CmsBlockTypes';
 import { renderRichInline } from './CmsBlockRenderer';
+import { getAuthHeaders } from '../lib/authHeaders';
 
 /* =====================================================================
    1. CONSTRUCTOR EXCLUSIVO DE EXÁMENES (CMS ADMIN)
@@ -864,34 +865,47 @@ export function CmsLabBuilder({
 
 /* =====================================================================
    3. EJECUTOR DE EXAMEN PARA EL ESTUDIANTE (/cursos/[slug])
+   - Calificación autoritativa en servidor
+   - Temporizador persistente ante recargas
+   - Progreso de reactivos + confirmación de preguntas sin responder
    ===================================================================== */
 
+export interface ServerExamResult {
+  score: number;
+  passed: boolean;
+  review?: Array<{ id: string; ok: boolean; explanation?: string }>;
+  error?: string;
+}
+
 export function StudentExamRunner({
+  courseSlug,
+  unitKey,
   unitTitle,
   pesoPuntos,
   config,
   existingRecord,
   onSubmitExam,
 }: {
+  courseSlug?: string;
+  unitKey?: string;
   unitTitle: string;
   pesoPuntos: number;
   config?: ExamUnitConfig;
   existingRecord?: any;
-  onSubmitExam: (result: {
-    calificacion: number;
-    aprobado: boolean;
+  onSubmitExam: (payload: {
     answers: Record<string, any>;
-  }) => Promise<void>;
+  }) => Promise<ServerExamResult | null>;
 }) {
   const exam = config || createDefaultExamConfig();
+  const timerStorageKey = `cp_exam_timer_${courseSlug || 'c'}_${unitKey || unitTitle}`;
+
   const [started, setStarted] = useState(false);
   const [answers, setAnswers] = useState<Record<string, any>>({});
   const [secondsLeft, setSecondsLeft] = useState<number | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const [lastResult, setLastResult] = useState<{
-    score: number;
-    passed: boolean;
-  } | null>(null);
+  const [confirmUnanswered, setConfirmUnanswered] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [lastResult, setLastResult] = useState<ServerExamResult | null>(null);
 
   const attemptsUsed = Number(existingRecord?.intentos || 0);
   const maxAttemptsReached =
@@ -899,17 +913,34 @@ export function StudentExamRunner({
     attemptsUsed >= exam.intentosMaximos &&
     existingRecord?.estado !== 'aprobado';
 
+  // Restaurar temporizador activo si el estudiante recargó durante el examen
   useEffect(() => {
-    setStarted(false);
     setAnswers({});
     setLastResult(null);
+    setConfirmUnanswered(false);
+    setSubmitError(null);
+
+    if (typeof window !== 'undefined' && exam.tiempoLimiteMinutos > 0) {
+      const savedEnd = localStorage.getItem(timerStorageKey);
+      if (savedEnd) {
+        const remaining = Math.floor((Number(savedEnd) - Date.now()) / 1000);
+        if (remaining > 0) {
+          setStarted(true);
+          setSecondsLeft(remaining);
+          return;
+        } else {
+          localStorage.removeItem(timerStorageKey);
+        }
+      }
+    }
+    setStarted(false);
     setSecondsLeft(null);
-  }, [unitTitle]);
+  }, [unitTitle, timerStorageKey, exam.tiempoLimiteMinutos]);
 
   useEffect(() => {
     if (!started || secondsLeft === null) return;
     if (secondsLeft <= 0) {
-      handleFinish();
+      handleFinish(true);
       return;
     }
     const timer = setInterval(() => {
@@ -922,50 +953,49 @@ export function StudentExamRunner({
   const startAttempt = () => {
     setAnswers({});
     setLastResult(null);
+    setConfirmUnanswered(false);
+    setSubmitError(null);
     setStarted(true);
     if (exam.tiempoLimiteMinutos > 0) {
-      setSecondsLeft(exam.tiempoLimiteMinutos * 60);
-    }
-  };
-
-  const evaluateQuestion = (q: ExamQuestion, ans: any): boolean => {
-    if (q.kind === 'single' || q.kind === 'boolean') {
-      return Number(ans) === Number(q.correctIndex ?? 0);
-    }
-    if (q.kind === 'multiple') {
-      const expected = [...(q.correctIndices || [])].sort().join(',');
-      const given = Array.isArray(ans) ? [...ans].sort().join(',') : '';
-      return expected.length > 0 && expected === given;
-    }
-    if (q.kind === 'command') {
-      return (
-        String(ans || '').trim().toLowerCase() ===
-        String(q.expectedCommand || '').trim().toLowerCase()
-      );
-    }
-    return false;
-  };
-
-  const handleFinish = async () => {
-    if (submitting) return;
-    setSubmitting(true);
-    let earned = 0;
-    let total = 0;
-    exam.preguntas.forEach((q) => {
-      const pts = Number(q.puntos) || 10;
-      total += pts;
-      if (evaluateQuestion(q, answers[q.id])) {
-        earned += pts;
+      const secs = exam.tiempoLimiteMinutos * 60;
+      setSecondsLeft(secs);
+      if (typeof window !== 'undefined') {
+        localStorage.setItem(timerStorageKey, String(Date.now() + secs * 1000));
       }
-    });
-    const score = total > 0 ? Math.round((earned / total) * 100) : 100;
-    const passed = score >= exam.notaMinima;
+    }
+  };
+
+  const answeredCount = exam.preguntas.filter((q) => {
+    const val = answers[q.id];
+    if (q.kind === 'multiple') return Array.isArray(val) && val.length > 0;
+    if (q.kind === 'command') return typeof val === 'string' && val.trim().length > 0;
+    return val !== undefined && val !== null;
+  }).length;
+  const unansweredCount = Math.max(0, exam.preguntas.length - answeredCount);
+
+  const handleFinish = async (forceSubmit = false) => {
+    if (submitting) return;
+    if (!forceSubmit && unansweredCount > 0 && !confirmUnanswered) {
+      setConfirmUnanswered(true);
+      return;
+    }
+
+    setSubmitting(true);
+    setConfirmUnanswered(false);
+    setSubmitError(null);
 
     try {
-      await onSubmitExam({ calificacion: score, aprobado: passed, answers });
-      setLastResult({ score, passed });
-      setStarted(false);
-      setSecondsLeft(null);
+      const serverResult = await onSubmitExam({ answers });
+      if (typeof window !== 'undefined') {
+        localStorage.removeItem(timerStorageKey);
+      }
+      if (serverResult?.error) {
+        setSubmitError(serverResult.error);
+      } else if (serverResult) {
+        setLastResult(serverResult);
+        setStarted(false);
+        setSecondsLeft(null);
+      }
     } finally {
       setSubmitting(false);
     }
@@ -991,7 +1021,7 @@ export function StudentExamRunner({
         <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', gap: '1rem', alignItems: 'center' }}>
           <div>
             <span style={{ fontFamily: 'monospace', fontSize: '0.74rem', fontWeight: 800, color: '#c4a5ff', letterSpacing: '0.12em' }}>
-              EVALUACIÓN OFICIAL • VALOR: {pesoPuntos} PTS EN EL CURSO
+              EVALUACIÓN OFICIAL (VERIFICADA EN SERVIDOR) • VALOR: {pesoPuntos} PTS
             </span>
             <h2 style={{ fontFamily: "'Outfit', sans-serif", fontSize: '1.85rem', margin: '0.25rem 0 0.5rem' }}>
               {unitTitle}
@@ -1033,6 +1063,22 @@ export function StudentExamRunner({
             Intentos: <strong>{exam.intentosMaximos > 0 ? `${attemptsUsed}/${exam.intentosMaximos}` : 'Ilimitados'}</strong>
           </span>
         </div>
+
+        {submitError && (
+          <div
+            style={{
+              marginTop: '1rem',
+              padding: '0.8rem 1rem',
+              borderRadius: '10px',
+              background: 'rgba(239, 68, 68, 0.16)',
+              border: '1px solid #ef4444',
+              color: '#fca5a5',
+              fontSize: '0.86rem',
+            }}
+          >
+            {submitError}
+          </div>
+        )}
 
         {/* Estado previo o resultado recién obtenido */}
         {(lastResult || existingRecord) && !started && (
@@ -1081,6 +1127,22 @@ export function StudentExamRunner({
           </div>
         )}
 
+        {!started && maxAttemptsReached && (
+          <div
+            style={{
+              marginTop: '1.1rem',
+              padding: '0.85rem 1.1rem',
+              borderRadius: '10px',
+              background: 'rgba(245, 158, 11, 0.15)',
+              border: '1px solid #f59e0b',
+              color: '#fde68a',
+              fontSize: '0.85rem',
+            }}
+          >
+            Has utilizado todos tus intentos disponibles ({attemptsUsed}/{exam.intentosMaximos}).
+          </div>
+        )}
+
         {!started && !maxAttemptsReached && (
           <button
             type="button"
@@ -1112,6 +1174,33 @@ export function StudentExamRunner({
       {/* Preguntas Activas */}
       {started && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
+          {/* Barra de progreso de reactivos respondidos */}
+          <div
+            style={{
+              padding: '0.85rem 1.15rem',
+              borderRadius: '12px',
+              background: 'rgba(14, 8, 28, 0.9)',
+              border: '1px solid rgba(168, 85, 247, 0.28)',
+            }}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.8rem', color: '#cbd5e1', marginBottom: '0.4rem' }}>
+              <span>Progreso del examen</span>
+              <strong>
+                {answeredCount} / {exam.preguntas.length} respondidas
+              </strong>
+            </div>
+            <div style={{ height: 7, borderRadius: 999, background: 'rgba(255,255,255,0.08)', overflow: 'hidden' }}>
+              <div
+                style={{
+                  height: '100%',
+                  width: `${exam.preguntas.length > 0 ? Math.round((answeredCount / exam.preguntas.length) * 100) : 0}%`,
+                  background: 'linear-gradient(90deg, #7928ca, #22d3ee)',
+                  transition: 'width 0.25s ease',
+                }}
+              />
+            </div>
+          </div>
+
           {exam.preguntas.map((q, idx) => (
             <div
               key={q.id}
@@ -1161,7 +1250,10 @@ export function StudentExamRunner({
                       <button
                         key={oIdx}
                         type="button"
-                        onClick={() => setAnswers((prev) => ({ ...prev, [q.id]: oIdx }))}
+                        onClick={() => {
+                          setConfirmUnanswered(false);
+                          setAnswers((prev) => ({ ...prev, [q.id]: oIdx }));
+                        }}
                         style={{
                           textAlign: 'left',
                           padding: '0.75rem 1rem',
@@ -1190,6 +1282,7 @@ export function StudentExamRunner({
                         key={oIdx}
                         type="button"
                         onClick={() => {
+                          setConfirmUnanswered(false);
                           const next = selected
                             ? curr.filter((x) => x !== oIdx)
                             : [...curr, oIdx];
@@ -1217,7 +1310,10 @@ export function StudentExamRunner({
                 <input
                   type="text"
                   value={answers[q.id] || ''}
-                  onChange={(e) => setAnswers((prev) => ({ ...prev, [q.id]: e.target.value }))}
+                  onChange={(e) => {
+                    setConfirmUnanswered(false);
+                    setAnswers((prev) => ({ ...prev, [q.id]: e.target.value }));
+                  }}
                   placeholder="Escribe tu respuesta o comando aquí..."
                   style={{
                     width: '100%',
@@ -1235,11 +1331,63 @@ export function StudentExamRunner({
             </div>
           ))}
 
+          {confirmUnanswered && (
+            <div
+              style={{
+                padding: '1rem 1.25rem',
+                borderRadius: '12px',
+                background: 'rgba(245, 158, 11, 0.14)',
+                border: '1px solid #f59e0b',
+                display: 'flex',
+                flexWrap: 'wrap',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: '0.75rem',
+              }}
+            >
+              <span style={{ color: '#fde68a', fontSize: '0.88rem', fontWeight: 600 }}>
+                Tienes {unansweredCount} pregunta(s) sin responder. ¿Deseas enviar el examen de todas formas?
+              </span>
+              <div style={{ display: 'flex', gap: '0.5rem' }}>
+                <button
+                  type="button"
+                  onClick={() => setConfirmUnanswered(false)}
+                  style={{
+                    padding: '0.5rem 0.9rem',
+                    borderRadius: '8px',
+                    border: '1px solid rgba(255,255,255,0.2)',
+                    background: 'transparent',
+                    color: '#e2e8f0',
+                    cursor: 'pointer',
+                    fontWeight: 600,
+                  }}
+                >
+                  Seguir Revisando
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleFinish(true)}
+                  style={{
+                    padding: '0.5rem 1rem',
+                    borderRadius: '8px',
+                    border: 'none',
+                    background: '#f59e0b',
+                    color: '#0f172a',
+                    cursor: 'pointer',
+                    fontWeight: 800,
+                  }}
+                >
+                  Confirmar Envío
+                </button>
+              </div>
+            </div>
+          )}
+
           <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
             <button
               type="button"
               disabled={submitting}
-              onClick={handleFinish}
+              onClick={() => handleFinish(false)}
               style={{
                 display: 'inline-flex',
                 alignItems: 'center',
@@ -1258,20 +1406,21 @@ export function StudentExamRunner({
               }}
             >
               <Send size={16} />
-              {submitting ? 'Calificando Examen...' : 'Enviar y Calificar Examen'}
+              {submitting ? 'Calificando en Servidor...' : 'Enviar y Calificar Examen'}
             </button>
           </div>
         </div>
       )}
 
-      {/* Retroalimentación tras terminar */}
-      {lastResult && exam.mostrarRespuestasAlFinal && !started && (
+      {/* Retroalimentación devuelta por el servidor tras terminar */}
+      {lastResult && Array.isArray(lastResult.review) && lastResult.review.length > 0 && !started && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
           <h4 style={{ fontFamily: "'Outfit', sans-serif", fontSize: '1.2rem', margin: 0, color: '#c084fc' }}>
             REVISIÓN DE REACTIVOS
           </h4>
           {exam.preguntas.map((q, idx) => {
-            const ok = evaluateQuestion(q, answers[q.id]);
+            const item = lastResult.review?.find((r) => r.id === q.id);
+            const ok = Boolean(item?.ok);
             return (
               <div
                 key={q.id}
@@ -1283,11 +1432,12 @@ export function StudentExamRunner({
                 }}
               >
                 <div style={{ fontWeight: 700, fontSize: '0.92rem', color: '#ffffff' }}>
+                  {ok ? '✔ ' : '✖ '}
                   {idx + 1}. {q.enunciado}
                 </div>
-                {q.explanation && (
+                {item?.explanation && (
                   <div style={{ marginTop: '0.35rem', fontSize: '0.84rem', color: '#cbd5e1' }}>
-                    {q.explanation}
+                    {item.explanation}
                   </div>
                 )}
               </div>
@@ -1330,6 +1480,14 @@ export function StudentLabWorkspace({
   const [report, setReport] = useState<string>(prevPayload.report || '');
   const [showHint, setShowHint] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [runningSandbox, setRunningSandbox] = useState(false);
+  const [sandboxOutput, setSandboxOutput] = useState<{
+    ok: boolean;
+    runtime: string;
+    stdout: string[];
+    stderr: string[];
+    executionMs: number;
+  } | null>(null);
   const [validationFeedback, setValidationFeedback] = useState<{
     ok: boolean;
     messages: string[];
@@ -1341,7 +1499,47 @@ export function StudentLabWorkspace({
     setRepoUrl(saved.repoUrl ?? '');
     setReport(saved.report ?? '');
     setValidationFeedback(null);
+    setSandboxOutput(null);
   }, [unitTitle, existingRecord, lab.starterCode]);
+
+  const handleRunSandbox = async () => {
+    setRunningSandbox(true);
+    try {
+      const res = await fetch('/api/v1/cms/run-code', {
+        method: 'POST',
+        headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({
+          code,
+          language: lab.entorno,
+          expectedTokens: lab.tokensObligatorios || [],
+        }),
+      });
+      const data = await res.json();
+      setSandboxOutput({
+        ok: Boolean(data.ok),
+        runtime: data.runtime || 'sandbox',
+        stdout: Array.isArray(data.stdout) ? data.stdout : [],
+        stderr: Array.isArray(data.stderr) ? data.stderr : [],
+        executionMs: Number(data.executionMs || 0),
+      });
+      if (Array.isArray(data.checks)) {
+        setValidationFeedback({
+          ok: Boolean(data.ok),
+          messages: data.checks.map((c: any) => `${c.ok ? '✔' : '✖'} ${c.message}`),
+        });
+      }
+    } catch {
+      setSandboxOutput({
+        ok: false,
+        runtime: 'error',
+        stdout: [],
+        stderr: ['No se pudo contactar al servicio de ejecución sandbox.'],
+        executionMs: 0,
+      });
+    } finally {
+      setRunningSandbox(false);
+    }
+  };
 
   const runChecks = (): { passed: boolean; details: string[] } => {
     const details: string[] = [];
@@ -1597,24 +1795,86 @@ export function StudentLabWorkspace({
                 <RotateCcw size={12} /> Restaurar código inicial
               </button>
             </div>
-            <textarea
-              rows={11}
-              value={code}
-              onChange={(e) => setCode(e.target.value)}
-              style={{
-                width: '100%',
-                background: '#040208',
-                border: '1px solid rgba(34,211,238,0.35)',
-                borderRadius: '12px',
-                padding: '1.1rem',
-                color: '#f8fafc',
-                fontFamily: "'Fira Code', Consolas, monospace",
-                fontSize: '0.86rem',
-                lineHeight: 1.65,
-                outline: 'none',
-              }}
-              placeholder="Escribe o pega tu código aquí..."
-            />
+            <div className="cp-code-editor-shell">
+              <div className="cp-code-gutter" aria-hidden="true">
+                {Array.from({ length: Math.max(11, code.split('\n').length) }).map((_, i) => (
+                  <div key={i}>{i + 1}</div>
+                ))}
+              </div>
+              <textarea
+                rows={Math.max(11, code.split('\n').length)}
+                value={code}
+                onChange={(e) => setCode(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Tab') {
+                    e.preventDefault();
+                    const start = e.currentTarget.selectionStart;
+                    const end = e.currentTarget.selectionEnd;
+                    const nextVal = code.substring(0, start) + '  ' + code.substring(end);
+                    setCode(nextVal);
+                  }
+                }}
+                className="cp-code-textarea"
+                spellCheck={false}
+                placeholder="Escribe o pega tu código aquí..."
+              />
+            </div>
+
+            <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '0.6rem' }}>
+              <button
+                type="button"
+                disabled={runningSandbox}
+                onClick={handleRunSandbox}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '0.45rem',
+                  padding: '0.52rem 1.05rem',
+                  borderRadius: '8px',
+                  border: '1px solid rgba(34, 211, 238, 0.5)',
+                  background: 'rgba(8, 145, 178, 0.18)',
+                  color: '#67e8f9',
+                  fontSize: '0.78rem',
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                }}
+              >
+                <Play size={13} />
+                {runningSandbox ? 'Ejecutando en Sandbox...' : 'Probar Código en Sandbox'}
+              </button>
+            </div>
+
+            {sandboxOutput && (
+              <div
+                style={{
+                  marginTop: '0.65rem',
+                  padding: '0.9rem 1.1rem',
+                  borderRadius: '10px',
+                  background: '#03060c',
+                  border: `1px solid ${sandboxOutput.stderr.length > 0 ? '#ef4444' : '#22d3ee'}`,
+                  fontFamily: "'Fira Code', Consolas, monospace",
+                  fontSize: '0.8rem',
+                }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', color: '#94a3b8', marginBottom: '0.4rem', fontSize: '0.72rem' }}>
+                  <span>CONSOLA SANDBOX ({sandboxOutput.runtime.toUpperCase()})</span>
+                  <span>{sandboxOutput.executionMs} ms</span>
+                </div>
+                {sandboxOutput.stdout.length === 0 && sandboxOutput.stderr.length === 0 && (
+                  <div style={{ color: '#64748b' }}>(Sin salida estándar)</div>
+                )}
+                {sandboxOutput.stdout.map((line, i) => (
+                  <div key={`out-${i}`} style={{ color: '#6ee7b7', whiteSpace: 'pre-wrap' }}>
+                    {line}
+                  </div>
+                ))}
+                {sandboxOutput.stderr.map((line, i) => (
+                  <div key={`err-${i}`} style={{ color: '#fca5a5', whiteSpace: 'pre-wrap' }}>
+                    [ERR] {line}
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         )}
 

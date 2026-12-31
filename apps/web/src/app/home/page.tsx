@@ -33,7 +33,71 @@ export default function HomePage() {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const [videoScale, setVideoScale] = useState<number>(0.82);
   const [isPlaying, setIsPlaying] = useState<boolean>(true);
-  const [activeCourseIdx, setActiveCourseIdx] = useState<number>(1);
+  const [activeCourseIdx, setActiveCourseIdx] = useState<number>(0);
+  const [liveFeaturedCourses, setLiveFeaturedCourses] = useState<
+    Array<{
+      id: string;
+      slug?: string;
+      title: string;
+      subtitle: string;
+      level: string;
+      bg: string;
+      cardBg: string;
+    }>
+  >([]);
+
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      try {
+        const res = await fetch('/api/v1/cms/courses?publishedOnly=true', { cache: 'no-store' });
+        if (!res.ok) return;
+        const data = await res.json();
+        if (active && Array.isArray(data.courses) && data.courses.length > 0) {
+          const gradients = [
+            {
+              bg: 'radial-gradient(circle at 50% 40%, rgba(147, 51, 234, 0.38) 0%, rgba(88, 28, 135, 0.28) 42%, #06020c 80%)',
+              cardBg: 'linear-gradient(135deg, #4c1d95 0%, #9333ea 100%)',
+            },
+            {
+              bg: 'radial-gradient(circle at 50% 40%, rgba(160, 0, 255, 0.38) 0%, rgba(59, 27, 140, 0.28) 42%, #06020c 80%)',
+              cardBg: 'linear-gradient(135deg, #3b1b8c 0%, #a000ff 100%)',
+            },
+            {
+              bg: 'radial-gradient(circle at 50% 40%, rgba(168, 85, 247, 0.36) 0%, rgba(160, 0, 255, 0.24) 42%, #06020c 80%)',
+              cardBg: 'linear-gradient(135deg, #581c87 0%, #3b1b8c 100%)',
+            },
+            {
+              bg: 'radial-gradient(circle at 50% 40%, rgba(8, 145, 178, 0.36) 0%, rgba(107, 33, 168, 0.25) 42%, #06020c 80%)',
+              cardBg: 'linear-gradient(135deg, #1b0c40 0%, #9333ea 100%)',
+            },
+          ];
+          const sorted = [...data.courses].sort(
+            (a: any, b: any) =>
+              Number(Boolean(b.configuracion_curso?.destacado)) -
+              Number(Boolean(a.configuracion_curso?.destacado))
+          );
+          setLiveFeaturedCourses(
+            sorted.slice(0, 4).map((c: any, idx: number) => ({
+              id: String(c.id || c.slug),
+              slug: c.slug,
+              title: String(c.titulo || 'Curso CodePulse').toUpperCase(),
+              subtitle:
+                c.descripcion ||
+                'Ruta práctica con laboratorios, retos interactivos y certificado oficial.',
+              level: String(c.nivel || 'intermedio').toUpperCase(),
+              ...gradients[idx % gradients.length],
+            }))
+          );
+        }
+      } catch {
+        // usa respaldo estático
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     const handleScroll = () => {
@@ -119,10 +183,11 @@ export default function HomePage() {
     { name: 'Ingeniería de Prompts & IA', sub: 'Agentes • RAG • Automatización', icon: <Sparkles size={36} color="#0f172a" /> },
   ];
 
-  // 5. Sección "Our Recent Work" -> Cursos Destacados (Morado & Rojo)
-  const featuredCourses = [
+  // 5. Sección "Our Recent Work" -> Cursos Destacados (reales de BD o respaldo)
+  const fallbackFeaturedCourses = [
     {
       id: 'python-backend',
+      slug: '',
       title: 'PYTHON & FASTAPI MASTERCLASS',
       subtitle: 'Construye microservicios de alto rendimiento con autenticación JWT, Prisma ORM y despliegue moderno.',
       level: 'INTERMEDIO',
@@ -131,6 +196,7 @@ export default function HomePage() {
     },
     {
       id: 'fullstack-nextjs',
+      slug: '',
       title: 'INGENIERÍA FULL-STACK CON NEXT.JS',
       subtitle: 'Domina React 18, App Router, Server Actions, diseño de interfaces modernas y arquitecturas empresariales.',
       level: 'AVANZADO',
@@ -139,6 +205,7 @@ export default function HomePage() {
     },
     {
       id: 'algoritmos-estructura',
+      slug: '',
       title: 'ESTRUCTURAS DE DATOS Y ALGORITMOS',
       subtitle: 'Entrena tu lógica para entrevistas técnicas y competencias resolviendo problemas de grafos, árboles y programación dinámica.',
       level: 'PRINCIPIANTE',
@@ -147,6 +214,7 @@ export default function HomePage() {
     },
     {
       id: 'ciberseguridad-cloud',
+      slug: '',
       title: 'CIBERSEGURIDAD & DEVOPS CLOUD',
       subtitle: 'Protege infraestructuras críticas, automatiza despliegues con contenedores Docker y audita aplicaciones web.',
       level: 'AVANZADO',
@@ -155,7 +223,10 @@ export default function HomePage() {
     },
   ];
 
-  const currentCourse = featuredCourses[activeCourseIdx];
+  const featuredCourses =
+    liveFeaturedCourses.length > 0 ? liveFeaturedCourses : fallbackFeaturedCourses;
+  const safeIdx = activeCourseIdx < featuredCourses.length ? activeCourseIdx : 0;
+  const currentCourse = featuredCourses[safeIdx];
 
   const prevCourse = () => {
     setActiveCourseIdx((prev) => (prev === 0 ? featuredCourses.length - 1 : prev - 1));
@@ -319,7 +390,10 @@ export default function HomePage() {
             >
               {currentCourse.subtitle}
             </p>
-            <Link href="/cursos" className="amber-rect-btn">
+            <Link
+              href={currentCourse.slug ? `/cursos/${currentCourse.slug}` : '/cursos'}
+              className="amber-rect-btn"
+            >
               Ir al Curso
             </Link>
           </div>

@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { LogOut } from 'lucide-react';
+import { LogOut, LogIn } from 'lucide-react';
 import { UserProfile } from './LoginComponent';
 import './dashboard.css';
 
@@ -11,10 +11,17 @@ interface DashboardProps {
   user?: UserProfile;
   onLogout?: () => void;
   hideFooter?: boolean;
+  allowPublic?: boolean;
   children?: React.ReactNode;
 }
 
-export default function DashboardComponent({ user: propUser, onLogout, hideFooter, children }: DashboardProps) {
+export default function DashboardComponent({
+  user: propUser,
+  onLogout,
+  hideFooter,
+  allowPublic = false,
+  children,
+}: DashboardProps) {
   const pathname = usePathname();
   const router = useRouter();
   const [user, setUser] = useState<UserProfile | null>(propUser || null);
@@ -32,12 +39,12 @@ export default function DashboardComponent({ user: propUser, onLogout, hideFoote
         const parsed: UserProfile = JSON.parse(activeSession);
         setUser(parsed);
       } catch {
-        router.replace('/');
+        if (!allowPublic) router.replace('/');
       }
-    } else {
+    } else if (!allowPublic) {
       router.replace('/');
     }
-  }, [propUser, router]);
+  }, [propUser, router, allowPublic]);
 
   const isAdmin =
     !!user &&
@@ -61,12 +68,12 @@ export default function DashboardComponent({ user: propUser, onLogout, hideFoote
     }
   };
 
-  if (!mounted || !user) {
+  if (!mounted || (!user && !allowPublic)) {
     return <div className="amber-shell" />;
   }
 
   const navItems = [
-    { href: '/home', label: 'Home' },
+    ...(user ? [{ href: '/home', label: 'Home' }] : []),
     { href: '/cursos', label: 'Cursos' },
     ...(isAdmin ? [{ href: '/cms', label: 'CMS' }] : []),
   ];
@@ -99,14 +106,23 @@ export default function DashboardComponent({ user: propUser, onLogout, hideFoote
           </nav>
 
           <div className="amber-user-zone">
-            <div className="amber-user-pill">
-              <span>@{user.username}</span>
-              {isAdmin && <span className="amber-admin-badge">ADMIN</span>}
-            </div>
-            <button onClick={handleLogout} className="amber-rect-btn">
-              <LogOut size={15} />
-              Salir
-            </button>
+            {user ? (
+              <>
+                <div className="amber-user-pill">
+                  <span>@{user.username}</span>
+                  {isAdmin && <span className="amber-admin-badge">ADMIN</span>}
+                </div>
+                <button onClick={handleLogout} className="amber-rect-btn">
+                  <LogOut size={15} />
+                  Salir
+                </button>
+              </>
+            ) : (
+              <Link href="/" className="amber-rect-btn">
+                <LogIn size={15} />
+                Iniciar Sesión
+              </Link>
+            )}
           </div>
         </div>
       </header>

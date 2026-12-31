@@ -1,6 +1,8 @@
 'use client';
 
 import React, { useState, useRef, useEffect, useCallback } from 'react';
+import { getAuthHeaders } from '../lib/authHeaders';
+import CmsAiAssistantModal, { AiAssistantMode } from './CmsAiAssistantModal';
 import {
   ArrowLeft,
   Save,
@@ -249,6 +251,7 @@ export default function CmsStudioEditor({
   // Historial Undo / Redo
   const [past, setPast] = useState<CmsCourse[]>([]);
   const [future, setFuture] = useState<CmsCourse[]>([]);
+  const [aiModalMode, setAiModalMode] = useState<AiAssistantMode | null>(null);
 
   const commitCourseChange = useCallback((updater: (prev: CmsCourse) => CmsCourse) => {
     setCourse((prev) => {
@@ -700,7 +703,7 @@ export default function CmsStudioEditor({
     try {
       const res = await fetch('/api/v1/cms/courses', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
           ...course,
           titulo: finalTitle,
@@ -990,6 +993,29 @@ export default function CmsStudioEditor({
               ▣ Archivado
             </option>
           </select>
+
+          <button
+            type="button"
+            onClick={() => {
+              const mode: AiAssistantMode =
+                activeLesson?.formato_unidad === 'examen'
+                  ? 'exam'
+                  : activeLesson?.formato_unidad === 'laboratorio'
+                    ? 'lab'
+                    : 'lesson';
+              setAiModalMode(mode);
+            }}
+            className="cms-pill-toggle"
+            style={{
+              background: 'linear-gradient(90deg, rgba(124,58,237,0.35), rgba(6,182,212,0.28))',
+              borderColor: '#a066ff',
+              color: '#ffffff',
+            }}
+            title="Generar lecciones, guiones de video, exámenes o laboratorios con Gemini IA"
+          >
+            <Sparkles size={14} color="#67e8f9" />
+            Gemini IA
+          </button>
 
           <button
             type="button"
@@ -1909,10 +1935,32 @@ export default function CmsStudioEditor({
                   unitTitle={activeLesson.titulo}
                   pesoPuntos={activeLesson.peso_puntos || 50}
                   config={activeLesson.configuracion_actividad?.exam}
-                  onSubmitExam={async () => {}}
+                  onSubmitExam={async () => ({ score: 100, passed: true, review: [] })}
                 />
               </div>
             ) : (
+              <>
+              <div style={{ maxWidth: 920, margin: '0 auto 1rem', display: 'flex', justifyContent: 'flex-end' }}>
+                <button
+                  type="button"
+                  onClick={() => setAiModalMode('exam')}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '0.45rem',
+                    padding: '0.58rem 1.15rem',
+                    borderRadius: '10px',
+                    border: 'none',
+                    background: 'linear-gradient(90deg, #7c3aed, #a000ff, #06b6d4)',
+                    color: '#ffffff',
+                    fontWeight: 800,
+                    fontSize: '0.82rem',
+                    cursor: 'pointer',
+                  }}
+                >
+                  <Sparkles size={15} /> Generar Preguntas con Gemini IA
+                </button>
+              </div>
               <CmsExamBuilder
                 title={activeLesson.titulo}
                 pesoPuntos={activeLesson.peso_puntos || 50}
@@ -1925,6 +1973,7 @@ export default function CmsStudioEditor({
                   }))
                 }
               />
+              </>
             )
           ) : activeLesson?.formato_unidad === 'laboratorio' ? (
             previewMode ? (
@@ -1937,6 +1986,28 @@ export default function CmsStudioEditor({
                 />
               </div>
             ) : (
+              <>
+              <div style={{ maxWidth: 920, margin: '0 auto 1rem', display: 'flex', justifyContent: 'flex-end' }}>
+                <button
+                  type="button"
+                  onClick={() => setAiModalMode('lab')}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '0.45rem',
+                    padding: '0.58rem 1.15rem',
+                    borderRadius: '10px',
+                    border: 'none',
+                    background: 'linear-gradient(90deg, #0891b2, #7c3aed)',
+                    color: '#ffffff',
+                    fontWeight: 800,
+                    fontSize: '0.82rem',
+                    cursor: 'pointer',
+                  }}
+                >
+                  <Sparkles size={15} /> Generar Laboratorio con Gemini IA
+                </button>
+              </div>
               <CmsLabBuilder
                 title={activeLesson.titulo}
                 pesoPuntos={activeLesson.peso_puntos || 30}
@@ -1949,6 +2020,7 @@ export default function CmsStudioEditor({
                   }))
                 }
               />
+              </>
             )
           ) : activeLesson ? (
             <div
@@ -2076,6 +2148,86 @@ export default function CmsStudioEditor({
                       />
                       <span style={{ fontSize: '0.75rem', color: '#94a3b8' }}>min</span>
                     </div>
+                  </div>
+                </div>
+              )}
+
+              {/* Barra de Creación Rápida Amigable (1 clic) */}
+              {!previewMode && (
+                <div
+                  style={{
+                    display: 'flex',
+                    flexWrap: 'wrap',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: '0.55rem',
+                    padding: '0.7rem 0.9rem',
+                    marginBottom: '1.25rem',
+                    borderRadius: '12px',
+                    background: 'rgba(160, 102, 255, 0.08)',
+                    border: '1px solid rgba(160, 102, 255, 0.28)',
+                  }}
+                >
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem', alignItems: 'center' }}>
+                    <span style={{ fontSize: '0.72rem', fontWeight: 800, color: '#c084fc', marginRight: '0.2rem' }}>
+                      AÑADIR RÁPIDO:
+                    </span>
+                    <button type="button" onClick={() => addBlock('video')} className="cms-pill-toggle" style={{ padding: '0.32rem 0.65rem', fontSize: '0.75rem' }}>
+                      <Video size={13} color="#f472b6" /> Video
+                    </button>
+                    <button type="button" onClick={() => addBlock('paragraph')} className="cms-pill-toggle" style={{ padding: '0.32rem 0.65rem', fontSize: '0.75rem' }}>
+                      + Texto
+                    </button>
+                    <button type="button" onClick={() => addBlock('code')} className="cms-pill-toggle" style={{ padding: '0.32rem 0.65rem', fontSize: '0.75rem' }}>
+                      <Code2 size={13} color="#22d3ee" /> Código
+                    </button>
+                    <button type="button" onClick={() => addBlock('quiz')} className="cms-pill-toggle" style={{ padding: '0.32rem 0.65rem', fontSize: '0.75rem' }}>
+                      <HelpCircle size={13} color="#c084fc" /> Quiz
+                    </button>
+                    <button type="button" onClick={() => addBlock('code_challenge')} className="cms-pill-toggle" style={{ padding: '0.32rem 0.65rem', fontSize: '0.75rem' }}>
+                      <TerminalIcon size={13} color="#34d399" /> Reto
+                    </button>
+                  </div>
+
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem' }}>
+                    <button
+                      type="button"
+                      onClick={() => setAiModalMode('video_script')}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '0.35rem',
+                        padding: '0.38rem 0.78rem',
+                        borderRadius: '8px',
+                        border: '1px solid rgba(34, 211, 238, 0.5)',
+                        background: 'rgba(8, 145, 178, 0.2)',
+                        color: '#67e8f9',
+                        fontSize: '0.75rem',
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      <Video size={13} /> Guion de Video IA
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setAiModalMode('lesson')}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '0.35rem',
+                        padding: '0.38rem 0.85rem',
+                        borderRadius: '8px',
+                        border: 'none',
+                        background: 'linear-gradient(90deg, #7c3aed, #a000ff)',
+                        color: '#ffffff',
+                        fontSize: '0.75rem',
+                        fontWeight: 800,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      <Sparkles size={13} /> Generar Lección con IA
+                    </button>
                   </div>
                 </div>
               )}
@@ -4534,6 +4686,47 @@ export default function CmsStudioEditor({
             )}
           </aside>
         )}
+      {aiModalMode && activeLesson && (
+        <CmsAiAssistantModal
+          initialMode={aiModalMode}
+          courseTitle={course.titulo}
+          courseLevel={course.nivel}
+          moduleTitle={activeModule?.titulo || 'Módulo'}
+          unitTitle={activeLesson.titulo}
+          onClose={() => setAiModalMode(null)}
+          onApplyLessonBlocks={(blocks, mode, meta) => {
+            updateActiveLesson((lec) => ({
+              ...lec,
+              ...(meta?.titulo ? { titulo: meta.titulo } : {}),
+              ...(meta?.duracion ? { duracion_estimada_minutos: meta.duracion } : {}),
+              contenido_bloques:
+                mode === 'replace' ? blocks : [...lec.contenido_bloques, ...blocks],
+            }));
+            if (blocks[0]) setSelectedBlockId(blocks[0].id);
+          }}
+          onApplyExamConfig={(exam) => {
+            updateActiveLesson((lec) => ({
+              ...lec,
+              formato_unidad: 'examen',
+              tipo: 'examen',
+              configuracion_actividad: {
+                ...(lec.configuracion_actividad || {}),
+                exam,
+              },
+            }));
+          }}
+          onApplyLabConfig={(lab) => {
+            updateActiveLesson((lec) => ({
+              ...lec,
+              formato_unidad: 'laboratorio',
+              configuracion_actividad: {
+                ...(lec.configuracion_actividad || {}),
+                lab,
+              },
+            }));
+          }}
+        />
+      )}
       </div>
     </div>
   );
