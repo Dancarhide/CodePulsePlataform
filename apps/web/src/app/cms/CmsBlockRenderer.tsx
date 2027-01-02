@@ -172,7 +172,7 @@ export function renderRichInline(text?: string): React.ReactNode {
     if (!part) return null;
     if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
       return (
-        <strong key={idx} style={{ fontWeight: 800, color: '#ffffff' }}>
+        <strong key={idx} style={{ fontWeight: 700, color: 'inherit' }}>
           {part.slice(2, -2)}
         </strong>
       );
@@ -233,7 +233,7 @@ export function renderRichInline(text?: string): React.ReactNode {
           target="_blank"
           rel="noreferrer"
           style={{
-            color: '#38bdf8',
+            color: 'var(--ac-accent, #4f46e5)',
             textDecoration: 'underline',
             fontWeight: 600,
           }}
@@ -744,7 +744,7 @@ export default function CmsBlockRenderer({
                             style={{
                               background: 'transparent',
                               border: 'none',
-                              color: '#e2e8f0',
+                              color: 'var(--ac-prose, #334155)',
                               fontFamily: 'inherit',
                               fontSize: 'inherit',
                               width: '100%',
@@ -2254,7 +2254,7 @@ export default function CmsBlockRenderer({
               )}
             </div>
 
-            <p style={{ margin: '0 0 0.9rem', color: '#f1f5f9', fontSize: '0.96rem', lineHeight: 1.6 }}>
+            <p style={{ margin: '0 0 0.9rem', color: 'var(--ac-prose, #334155)', fontSize: '0.96rem', lineHeight: 1.6 }}>
               {renderRichInline(block.challengePrompt)}
             </p>
 
@@ -2327,7 +2327,7 @@ export default function CmsBlockRenderer({
             </div>
 
             {showChallengeHint && block.challengeHint && (
-              <div style={{ marginTop: '0.6rem', fontSize: '0.82rem', color: '#fde68a' }}>
+              <div style={{ marginTop: '0.6rem', fontSize: '0.82rem', color: 'var(--ac-muted, #64748b)' }}>
                 {block.challengeHint}
               </div>
             )}
@@ -2442,15 +2442,15 @@ export default function CmsBlockRenderer({
                         margin: '0 0.3rem',
                         padding: '0.2rem 0.55rem',
                         borderRadius: '6px',
-                        background: '#130926',
+                        background: 'var(--ac-surface, #ffffff)',
                         border: `1.5px solid ${
                           blankChecked === null
-                            ? '#a855f7'
+                            ? 'var(--ac-accent, #4f46e5)'
                             : isSlotOk
                             ? '#10b981'
                             : '#ef4444'
                         }`,
-                        color: '#22d3ee',
+                        color: 'var(--ac-heading, #0f172a)',
                         fontFamily: "'Fira Code', Consolas, monospace",
                         fontSize: '0.88rem',
                         textAlign: 'center',
