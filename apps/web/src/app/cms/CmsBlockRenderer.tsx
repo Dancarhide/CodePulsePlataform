@@ -19,6 +19,12 @@ import {
   ExternalLink,
 } from 'lucide-react';
 import { BlockBoxStyle, CmsBlock } from './CmsBlockTypes';
+import {
+  OrderStepsBlock,
+  MatchPairsBlock,
+  DecisionScenarioBlock,
+  ImageHotspotsBlock,
+} from './CmsInteractiveBlocks';
 import CmsFreeCanvasBlock from './CmsFreeCanvasBlock';
 import { getAuthHeaders } from '../lib/authHeaders';
 
@@ -274,11 +280,13 @@ function getShadowCss(preset?: BlockBoxStyle['shadowPreset']): string | undefine
 export default function CmsBlockRenderer({
   block,
   editable = false,
+  isSolved = false,
   onUpdateBlock,
   onActivitySolved,
 }: {
   block: CmsBlock;
   editable?: boolean;
+  isSolved?: boolean;
   onUpdateBlock?: (patch: Partial<CmsBlock>) => void;
   onActivitySolved?: (blockId: string) => void;
 }) {
@@ -2498,6 +2506,47 @@ export default function CmsBlockRenderer({
           </div>
         );
       }
+
+      case 'order_steps':
+        return (
+          <OrderStepsBlock
+            block={block}
+            editable={editable}
+            isSolved={isSolved}
+            onSolved={() => onActivitySolved?.(block.id)}
+          />
+        );
+
+      case 'match_pairs':
+        return (
+          <MatchPairsBlock
+            block={block}
+            editable={editable}
+            isSolved={isSolved}
+            onSolved={() => onActivitySolved?.(block.id)}
+          />
+        );
+
+      case 'decision_scenario':
+        return (
+          <DecisionScenarioBlock
+            block={block}
+            editable={editable}
+            isSolved={isSolved}
+            onSolved={() => onActivitySolved?.(block.id)}
+          />
+        );
+
+      case 'image_hotspots':
+        return (
+          <ImageHotspotsBlock
+            block={block}
+            editable={editable}
+            isSolved={isSolved}
+            onSolved={() => onActivitySolved?.(block.id)}
+            onUpdateBlock={onUpdateBlock}
+          />
+        );
     }
   };
 

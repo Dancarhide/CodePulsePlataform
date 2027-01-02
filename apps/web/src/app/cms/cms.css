@@ -136,12 +136,12 @@
 .cms-workspace {
   flex: 1;
   display: grid;
-  grid-template-columns: 320px 1fr 330px;
+  grid-template-columns: 360px 1fr 330px;
   min-height: 0;
 }
 
 .cms-workspace.preview-mode {
-  grid-template-columns: 280px 1fr;
+  grid-template-columns: 310px 1fr;
 }
 
 /* --- LEFT PANEL (CANVA DOCK + DRAWER) --- */

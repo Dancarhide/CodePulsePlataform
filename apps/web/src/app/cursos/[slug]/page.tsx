@@ -47,6 +47,7 @@ import {
 } from 'lucide-react';
 import DashboardComponent from '../../DashboardComponent';
 import CmsBlockRenderer, { getVideoEmbedUrl } from '../../cms/CmsBlockRenderer';
+import TrackedYouTubePlayer, { extractYouTubeVideoId } from '../TrackedYouTubePlayer';
 import {
   StudentExamRunner,
   StudentLabWorkspace,
@@ -113,6 +114,15 @@ function lessonContentMatchesQuery(lesson: CmsLesson, query: string): boolean {
       b.explanation || '',
       b.challengePrompt || '',
       b.blankSentence || '',
+      b.orderPrompt || '',
+      b.matchPrompt || '',
+      b.scenarioTitle || '',
+      b.scenarioContext || '',
+      b.hotspotsTitle || '',
+      ...(b.orderSteps || []),
+      ...(b.matchPairs || []).flatMap((p) => [p.left || '', p.right || '']),
+      ...(b.scenarioOptions || []).flatMap((o) => [o.label || '', o.outcome || '']),
+      ...(b.hotspots || []).flatMap((h) => [h.title || '', h.description || '']),
       ...(b.items || []),
       ...(b.options || []),
       ...(b.columns || []).flatMap((c) => [c.title || '', c.content || '']),
@@ -154,7 +164,10 @@ export default function CourseStudentViewerPage() {
   const [exportingNotes, setExportingNotes] = useState(false);
   const lastVideoCloudSyncRef = React.useRef<number>(0);
   const heroVideoElRef = React.useRef<HTMLVideoElement | null>(null);
+  const maxWatchedSecRef = React.useRef<number>(0);
   const [heroChapterStart, setHeroChapterStart] = useState<number | null>(null);
+  const [videoWatchPct, setVideoWatchPct] = useState<number>(0);
+  const [videoSkipWarning, setVideoSkipWarning] = useState<string | null>(null);
 
   // PIN verificado en servidor
   const [pinInput, setPinInput] = useState('');
@@ -166,6 +179,9 @@ export default function CourseStudentViewerPage() {
   const [currentFlatIdx, setCurrentFlatIdx] = useState(0);
   useEffect(() => {
     setHeroChapterStart(null);
+    setVideoWatchPct(0);
+    setVideoSkipWarning(null);
+    maxWatchedSecRef.current = 0;
   }, [currentFlatIdx]);
   const [restoredLastUnit, setRestoredLastUnit] = useState(false);
   const [theaterMode, setTheaterMode] = useState(false);
@@ -499,27 +515,72 @@ export default function CourseStudentViewerPage() {
     activeItem?.unitFormat === 'leccion'
       ? activeLessonBlocks.find((b) => b.type === 'video') || null
       : null;
+  const heroVideoInfo = heroVideoBlock ? getVideoEmbedUrl(heroVideoBlock.mediaUrl || '') : null;
+  const hasRealHeroVideo = Boolean(heroVideoBlock && heroVideoInfo && heroVideoInfo.kind !== 'empty');
+  const videoSolvedKey = heroVideoBlock ? `video_done_${heroVideoBlock.id}` : '';
+  const isHeroVideoWatched =
+    !hasRealHeroVideo ||
+    Boolean(videoSolvedKey && solvedBlocksMap[videoSolvedKey]) ||
+    Boolean(activeItem && isUnitAccredited(activeItem.unitKey));
+
   const contentBlocksWithoutHeroVideo = heroVideoBlock
     ? activeLessonBlocks.filter((b) => b.id !== heroVideoBlock.id)
     : activeLessonBlocks;
 
-  const requiredActivityBlocks = activeLessonBlocks.filter(
-    (b) => b.type === 'quiz' || b.type === 'code_challenge' || b.type === 'fill_blank'
+  const requiredActivityBlocks = activeLessonBlocks.filter((b) =>
+    [
+      'quiz',
+      'code_challenge',
+      'fill_blank',
+      'order_steps',
+      'match_pairs',
+      'decision_scenario',
+      'image_hotspots',
+    ].includes(b.type)
   );
   const solvedCountInActive = requiredActivityBlocks.filter((b) => solvedBlocksMap[b.id]).length;
   const allActivitiesSolved =
     requiredActivityBlocks.length === 0 ||
     solvedCountInActive >= requiredActivityBlocks.length;
 
+  const canCompleteActiveLesson = isStaff || (allActivitiesSolved && isHeroVideoWatched);
+
+  // Función auxiliar: ¿una unidad anterior tiene requisitos pendientes (video/actividades/examen)?
+  const hasUnitStrictRequirements = useCallback((u: FlatLessonRef) => {
+    if (u.unitFormat === 'examen' || u.unitFormat === 'laboratorio') return true;
+    const blks = u.lesson.contenido_bloques || [];
+    const hasVideo = blks.some((b) => b.type === 'video' && getVideoEmbedUrl(b.mediaUrl || '').kind !== 'empty');
+    const hasAct = blks.some((b) =>
+      [
+        'quiz',
+        'code_challenge',
+        'fill_blank',
+        'order_steps',
+        'match_pairs',
+        'decision_scenario',
+        'image_hotspots',
+      ].includes(b.type)
+    );
+    return hasVideo || hasAct;
+  }, []);
+
   const isUnitSeqLocked = useCallback(
     (idx: number) => {
-      if (isStaff || !courseGov.navegacion_secuencial || idx <= 0) return false;
+      if (isStaff || idx <= 0) return false;
       const target = flatLessons[idx];
-      const prev = flatLessons[idx - 1];
-      if (!target || !prev) return false;
-      return !isUnitAccredited(target.unitKey) && !isUnitAccredited(prev.unitKey);
+      if (!target || isUnitAccredited(target.unitKey)) return false;
+      // Si el curso tiene navegación secuencial O alguna unidad previa exige video/actividades, no permitir saltar adelante
+      for (let i = 0; i < idx; i++) {
+        const prev = flatLessons[i];
+        if (!prev) continue;
+        if (isUnitAccredited(prev.unitKey)) continue;
+        if (courseGov.navegacion_secuencial || hasUnitStrictRequirements(prev)) {
+          return true;
+        }
+      }
+      return false;
     },
-    [isStaff, courseGov.navegacion_secuencial, flatLessons, isUnitAccredited]
+    [isStaff, courseGov.navegacion_secuencial, flatLessons, isUnitAccredited, hasUnitStrictRequirements]
   );
 
   const isPreviewLesson = useCallback(
@@ -535,11 +596,19 @@ export default function CourseStudentViewerPage() {
   const isNextDisabled = useMemo(() => {
     if (currentFlatIdx >= flatLessons.length - 1) return true;
     if (!enrolled && !isStaff && !isPreviewLesson(currentFlatIdx + 1)) return true;
-    if (!activeItem || isStaff || !courseGov.navegacion_secuencial) return false;
+    if (!activeItem || isStaff) return false;
     const nextUnit = flatLessons[currentFlatIdx + 1];
     if (nextUnit && isUnitAccredited(nextUnit.unitKey)) return false;
-    if (activeItem.unitFormat === 'leccion' && allActivitiesSolved) return false;
-    return !isUnitAccredited(activeItem.unitKey);
+    if (activeItem.unitFormat === 'leccion') {
+      if (!canCompleteActiveLesson && !isUnitAccredited(activeItem.unitKey)) return true;
+      return false;
+    }
+    // Exámenes y laboratorios: exigir acreditación (o entrega pendiente de revisión en lab)
+    const activeRec = recordsByKey[activeItem.unitKey];
+    if (isUnitAccredited(activeItem.unitKey) || activeRec?.estado === 'pendiente_revision') {
+      return false;
+    }
+    return true;
   }, [
     currentFlatIdx,
     flatLessons,
@@ -547,9 +616,9 @@ export default function CourseStudentViewerPage() {
     activeItem,
     isStaff,
     isPreviewLesson,
-    courseGov.navegacion_secuencial,
+    canCompleteActiveLesson,
     isUnitAccredited,
-    allActivitiesSolved,
+    recordsByKey,
   ]);
 
   // Barra fina de progreso de lectura al hacer scroll en el aula
@@ -1049,6 +1118,60 @@ export default function CourseStudentViewerPage() {
     }
     return items.slice(0, 6);
   }, [course, totalLabsInCourse, courseGov.otorga_certificado]);
+
+  // Temporizador real de visualización para embeds externos sin API (Vimeo / Loom / Drive)
+  useEffect(() => {
+    if (
+      viewMode !== 'classroom' ||
+      !hasRealHeroVideo ||
+      isHeroVideoWatched ||
+      !heroVideoInfo ||
+      heroVideoInfo.kind !== 'iframe'
+    ) {
+      return;
+    }
+    const ytId = extractYouTubeVideoId(heroVideoInfo.src);
+    if (ytId) return; // YouTube usa TrackedYouTubePlayer con API oficial
+
+    const targetSecs = Math.min(
+      Math.max(30, (activeItem?.lesson.duracion_estimada_minutos || 2) * 20),
+      150
+    );
+    let watched = 0;
+    const timer = setInterval(() => {
+      if (document.visibilityState !== 'visible') return;
+      watched += 1;
+      const pct = Math.min(100, Math.round((watched / targetSecs) * 100));
+      setVideoWatchPct(pct);
+      if (watched >= targetSecs && videoSolvedKey) {
+        clearInterval(timer);
+        handleMarkBlockSolved(videoSolvedKey);
+        triggerToast('Video completado', 'Ya desbloqueaste el requisito de video de esta clase.');
+      }
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [
+    viewMode,
+    hasRealHeroVideo,
+    isHeroVideoWatched,
+    heroVideoInfo,
+    activeItem,
+    videoSolvedKey,
+    handleMarkBlockSolved,
+    triggerToast,
+  ]);
+
+  const showSkipBlockedNotice = useCallback(() => {
+    setVideoSkipWarning('Completa el video sin adelantar para desbloquear la siguiente clase.');
+    setTimeout(() => setVideoSkipWarning(null), 3500);
+  }, []);
+
+  const handleHeroVideoCompleted = useCallback(() => {
+    if (!videoSolvedKey || isHeroVideoWatched) return;
+    setVideoWatchPct(100);
+    handleMarkBlockSolved(videoSolvedKey);
+    triggerToast('Video completado', 'Requisito de video acreditado en esta lección.');
+  }, [videoSolvedKey, isHeroVideoWatched, handleMarkBlockSolved, triggerToast]);
 
   // =========================================================
   // RENDER: CARGANDO (SKELETON)
@@ -1836,8 +1959,6 @@ export default function CourseStudentViewerPage() {
   // =========================================================
   // RENDER: COURSE PLAYER INMERSIVO (MODO TEATRO / PLATZI / FRONTEND MASTERS)
   // =========================================================
-  const heroVideoInfo = heroVideoBlock ? getVideoEmbedUrl(heroVideoBlock.mediaUrl || '') : null;
-
   const activeResources = (() => {
     const list = [...(activeItem?.lesson.configuracion_pagina?.recursos || [])];
     const labRepo = activeItem?.lesson.configuracion_actividad?.lab?.repoBaseUrl;
@@ -2058,24 +2179,45 @@ export default function CourseStudentViewerPage() {
                           </div>
                         </div>
                       ) : heroVideoInfo.kind === 'iframe' ? (
-                        <iframe
-                          key={`${heroVideoInfo.src}_${heroChapterStart ?? 'init'}`}
-                          src={
-                            heroChapterStart !== null && heroVideoInfo.src.includes('youtube.com/embed')
-                              ? `${heroVideoInfo.src}${heroVideoInfo.src.includes('?') ? '&' : '?'}start=${heroChapterStart}&autoplay=1`
-                              : heroVideoInfo.src
+                        (() => {
+                          const ytId = extractYouTubeVideoId(heroVideoInfo.src);
+                          if (ytId) {
+                            const savedCloud = activeItem ? Number(videoTimesMap[activeItem.unitKey] || 0) : 0;
+                            return (
+                              <TrackedYouTubePlayer
+                                key={`${ytId}_${activeItem.unitKey}`}
+                                videoId={ytId}
+                                initialSeconds={savedCloud}
+                                seekToSeconds={heroChapterStart}
+                                alreadyWatched={isHeroVideoWatched}
+                                allowSkip={isStaff}
+                                onProgress={(pct, sec) => {
+                                  setVideoWatchPct((prev) => Math.max(prev, pct));
+                                  if (activeItem && sec > 2) {
+                                    syncVideoTimeToCloud(activeItem.unitKey, sec, false);
+                                  }
+                                }}
+                                onSkipBlocked={showSkipBlockedNotice}
+                                onComplete={handleHeroVideoCompleted}
+                              />
+                            );
                           }
-                          title={activeItem.lesson.titulo}
-                          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                          allowFullScreen
-                          style={{
-                            position: 'absolute',
-                            inset: 0,
-                            width: '100%',
-                            height: '100%',
-                            border: 'none',
-                          }}
-                        />
+                          return (
+                            <iframe
+                              src={heroVideoInfo.src}
+                              title={activeItem.lesson.titulo}
+                              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                              allowFullScreen
+                              style={{
+                                position: 'absolute',
+                                inset: 0,
+                                width: '100%',
+                                height: '100%',
+                                border: 'none',
+                              }}
+                            />
+                          );
+                        })()
                       ) : (
                         <video
                           ref={heroVideoElRef}
@@ -2086,17 +2228,45 @@ export default function CourseStudentViewerPage() {
                             const localSaved = videoPosKey ? Number(localStorage.getItem(videoPosKey) || 0) : 0;
                             const saved = Math.max(cloudSaved, localSaved);
                             if (saved > 2 && saved < e.currentTarget.duration - 2) {
+                              maxWatchedSecRef.current = saved;
                               e.currentTarget.currentTime = saved;
                             }
                           }}
+                          onSeeking={(e) => {
+                            if (isStaff || isHeroVideoWatched) return;
+                            if (e.currentTarget.currentTime > maxWatchedSecRef.current + 3) {
+                              e.currentTarget.currentTime = maxWatchedSecRef.current;
+                              showSkipBlockedNotice();
+                            }
+                          }}
                           onTimeUpdate={(e) => {
-                            const secs = Math.floor(e.currentTarget.currentTime);
+                            const dur = e.currentTarget.duration || 0;
+                            const curr = e.currentTarget.currentTime || 0;
+                            if (!isStaff && !isHeroVideoWatched && curr > maxWatchedSecRef.current + 4) {
+                              e.currentTarget.currentTime = maxWatchedSecRef.current;
+                              showSkipBlockedNotice();
+                              return;
+                            }
+                            if (curr > maxWatchedSecRef.current) {
+                              maxWatchedSecRef.current = curr;
+                            }
+                            if (dur > 0) {
+                              const pct = Math.min(100, Math.round((maxWatchedSecRef.current / dur) * 100));
+                              setVideoWatchPct((prev) => Math.max(prev, pct));
+                              if (pct >= 92 && !isHeroVideoWatched) {
+                                handleHeroVideoCompleted();
+                              }
+                            }
+                            const secs = Math.floor(curr);
                             if (videoPosKey && secs % 3 === 0) {
                               localStorage.setItem(videoPosKey, String(secs));
                             }
                             if (activeItem && secs > 2) {
                               syncVideoTimeToCloud(activeItem.unitKey, secs, false);
                             }
+                          }}
+                          onEnded={() => {
+                            handleHeroVideoCompleted();
                           }}
                           onPause={(e) => {
                             const secs = Math.floor(e.currentTarget.currentTime);
@@ -2118,6 +2288,39 @@ export default function CourseStudentViewerPage() {
                         />
                       )}
                     </div>
+
+                    {/* BARRA DE PROGRESO DE VISUALIZACIÓN DEL VIDEO */}
+                    {hasRealHeroVideo && (
+                      <div
+                        style={{
+                          marginTop: '0.65rem',
+                          display: 'flex',
+                          flexWrap: 'wrap',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: '0.5rem',
+                          fontSize: '0.76rem',
+                          color: '#cbd5e1',
+                        }}
+                      >
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem', fontWeight: 600 }}>
+                          {isHeroVideoWatched ? (
+                            <>
+                              <CheckCircle2 size={14} color="#10b981" />
+                              <span style={{ color: '#6ee7b7' }}>Video completado</span>
+                            </>
+                          ) : (
+                            <>
+                              <Video size={14} color="#818cf8" />
+                              <span>Progreso del video: {videoWatchPct}% (necesitas ver el video completo para avanzar)</span>
+                            </>
+                          )}
+                        </span>
+                        {videoSkipWarning && (
+                          <span style={{ color: '#fbbf24', fontWeight: 600 }}>{videoSkipWarning}</span>
+                        )}
+                      </div>
+                    )}
 
                     {/* CAPÍTULOS INTERACTIVOS DEL VIDEO (TIMESTAMPS) */}
                     {heroVideoBlock.videoChapters && heroVideoBlock.videoChapters.length > 0 && (
@@ -2303,20 +2506,24 @@ export default function CourseStudentViewerPage() {
                     {(enrolled || isStaff) && activeItem.unitFormat === 'leccion' && (
                       <button
                         type="button"
-                        disabled={!allActivitiesSolved && !isUnitAccredited(activeItem.unitKey)}
+                        disabled={!canCompleteActiveLesson && !isUnitAccredited(activeItem.unitKey)}
                         onClick={() => toggleLessonComplete(activeItem)}
                         className={isUnitAccredited(activeItem.unitKey) ? 'ac-btn-ghost' : 'ac-btn-primary'}
                         style={{
                           padding: '0.52rem 1rem',
                           fontSize: '0.8rem',
                           ...(isUnitAccredited(activeItem.unitKey)
-                            ? { borderColor: 'rgba(16, 185, 129, 0.45)', color: '#34d399' }
+                            ? { borderColor: 'rgba(16, 185, 129, 0.45)', color: '#059669' }
                             : {}),
                         }}
                       >
-                        {!allActivitiesSolved && !isUnitAccredited(activeItem.unitKey) ? (
+                        {!isHeroVideoWatched && !isUnitAccredited(activeItem.unitKey) ? (
                           <>
-                            <Lock size={14} /> Resuelve las actividades ({solvedCountInActive}/{requiredActivityBlocks.length})
+                            <Lock size={14} /> Ver video ({videoWatchPct}%)
+                          </>
+                        ) : !allActivitiesSolved && !isUnitAccredited(activeItem.unitKey) ? (
+                          <>
+                            <Lock size={14} /> Resuelve actividades ({solvedCountInActive}/{requiredActivityBlocks.length})
                           </>
                         ) : isUnitAccredited(activeItem.unitKey) ? (
                           <>
@@ -2331,6 +2538,78 @@ export default function CourseStudentViewerPage() {
                     )}
                   </div>
                 </div>
+
+                {/* CHECKLIST DE REQUISITOS PARA AVANZAR (EVITA NEXT-NEXT-NEXT) */}
+                {!isStaff &&
+                  activeItem.unitFormat === 'leccion' &&
+                  (hasRealHeroVideo || requiredActivityBlocks.length > 0) &&
+                  !isUnitAccredited(activeItem.unitKey) && (
+                    <div
+                      style={{
+                        marginBottom: '1.15rem',
+                        padding: '0.72rem 1rem',
+                        borderRadius: '10px',
+                        background: 'var(--ac-surface-2)',
+                        border: '1px solid var(--ac-border)',
+                        display: 'flex',
+                        flexWrap: 'wrap',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: '0.6rem',
+                        fontSize: '0.78rem',
+                      }}
+                    >
+                      <span style={{ fontWeight: 700, color: 'var(--ac-heading)' }}>
+                        Requisitos para avanzar a la siguiente clase:
+                      </span>
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem' }}>
+                        {hasRealHeroVideo && (
+                          <span
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '0.3rem',
+                              padding: '0.22rem 0.6rem',
+                              borderRadius: '999px',
+                              background: isHeroVideoWatched
+                                ? 'rgba(16, 185, 129, 0.14)'
+                                : 'var(--ac-surface)',
+                              border: `1px solid ${
+                                isHeroVideoWatched ? '#10b981' : 'var(--ac-border-strong)'
+                              }`,
+                              color: isHeroVideoWatched ? '#059669' : 'var(--ac-prose)',
+                              fontWeight: 600,
+                            }}
+                          >
+                            {isHeroVideoWatched ? <CheckCircle2 size={13} /> : <Video size={13} />}
+                            {isHeroVideoWatched ? 'Video visto' : `Video (${videoWatchPct}%)`}
+                          </span>
+                        )}
+                        {requiredActivityBlocks.length > 0 && (
+                          <span
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '0.3rem',
+                              padding: '0.22rem 0.6rem',
+                              borderRadius: '999px',
+                              background: allActivitiesSolved
+                                ? 'rgba(16, 185, 129, 0.14)'
+                                : 'var(--ac-surface)',
+                              border: `1px solid ${
+                                allActivitiesSolved ? '#10b981' : 'var(--ac-border-strong)'
+                              }`,
+                              color: allActivitiesSolved ? '#059669' : 'var(--ac-prose)',
+                              fontWeight: 600,
+                            }}
+                          >
+                            {allActivitiesSolved ? <CheckCircle2 size={13} /> : <Lock size={13} />}
+                            Actividades ({solvedCountInActive}/{requiredActivityBlocks.length})
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  )}
 
                 {/* PESTAÑAS LIMPIAS DEL PLAYER */}
                 <div className="ac-tabs-bar">
@@ -2480,6 +2759,7 @@ export default function CourseStudentViewerPage() {
                                 >
                                   <CmsBlockRenderer
                                     block={block}
+                                    isSolved={Boolean(solvedBlocksMap[block.id])}
                                     onActivitySolved={handleMarkBlockSolved}
                                   />
                                 </div>
@@ -2868,7 +3148,7 @@ export default function CourseStudentViewerPage() {
                       if (isNextDisabled) return;
                       if (
                         activeItem.unitFormat === 'leccion' &&
-                        allActivitiesSolved &&
+                        canCompleteActiveLesson &&
                         !isUnitAccredited(activeItem.unitKey)
                       ) {
                         await saveEvaluationRecord(activeItem, 'completado', 100);
@@ -2881,7 +3161,12 @@ export default function CourseStudentViewerPage() {
                   >
                     {isNextDisabled && currentFlatIdx < flatLessons.length - 1 ? (
                       <>
-                        <Lock size={14} /> Bloqueada
+                        <Lock size={14} />{' '}
+                        {!isHeroVideoWatched
+                          ? `Completa el video (${videoWatchPct}%)`
+                          : !allActivitiesSolved
+                            ? `Resuelve actividades (${solvedCountInActive}/${requiredActivityBlocks.length})`
+                            : 'Completa esta unidad'}
                       </>
                     ) : (
                       <>

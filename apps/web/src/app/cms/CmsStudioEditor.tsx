@@ -63,6 +63,10 @@ import {
   Puzzle,
   Sun,
   Moon,
+  ListOrdered,
+  Link2,
+  Compass,
+  MapPin,
 } from 'lucide-react';
 import {
   BlockBoxStyle,
@@ -243,6 +247,10 @@ const TOOL_CATALOG: CatalogTool[] = [
 
   // Interactividad & Evaluación
   { type: 'quiz', label: 'Quiz Evaluable', category: 'interactive', icon: <HelpCircle size={18} color="#10b981" /> },
+  { type: 'order_steps', label: 'Ordenar Pasos', category: 'interactive', icon: <ListOrdered size={18} color="#4f46e5" /> },
+  { type: 'match_pairs', label: 'Emparejar Pares', category: 'interactive', icon: <Link2 size={18} color="#0284c7" /> },
+  { type: 'decision_scenario', label: 'Caso Práctico', category: 'interactive', icon: <Compass size={18} color="#d97706" /> },
+  { type: 'image_hotspots', label: 'Imagen Hotspots', category: 'interactive', icon: <MapPin size={18} color="#e11d48" /> },
   { type: 'code_challenge', label: 'Reto Código/CLI', category: 'interactive', icon: <TerminalIcon size={18} color="#22d3ee" /> },
   { type: 'fill_blank', label: 'Completar Huecos', category: 'interactive', icon: <Puzzle size={18} color="#c084fc" /> },
   { type: 'flashcards', label: 'Flashcards 3D', category: 'interactive', icon: <RotateCw size={18} color="#a066ff" /> },
@@ -386,6 +394,7 @@ export default function CmsStudioEditor({
   const [slugTouched, setSlugTouched] = useState(Boolean(initialCourse.id));
   const autosaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [insertMenuAtIdx, setInsertMenuAtIdx] = useState<number | null>(null);
+  const [collapsedModules, setCollapsedModules] = useState<Record<string, boolean>>({});
   const [polishingBlock, setPolishingBlock] = useState(false);
   const [uploadingFile, setUploadingFile] = useState(false);
   const [mediaFiles, setMediaFiles] = useState<
@@ -1444,7 +1453,7 @@ export default function CmsStudioEditor({
                     type="text"
                     value={toolSearch}
                     onChange={(e) => setToolSearch(e.target.value)}
-                    placeholder="Buscar entre 27 bloques..."
+                    placeholder={`Buscar entre ${TOOL_CATALOG.length} bloques...`}
                     className="cms-input"
                     style={{ paddingLeft: '2rem', fontSize: '0.78rem' }}
                   />
@@ -1452,11 +1461,11 @@ export default function CmsStudioEditor({
 
                 {(
                   [
-                    { key: 'canva', title: 'Libertad Visual (Canva)' },
-                    { key: 'text', title: 'Texto & Editorial Rico' },
-                    { key: 'structure', title: 'Tablas, Pestañas & Diagramas' },
-                    { key: 'code_media', title: 'Código, Terminal & Media' },
-                    { key: 'interactive', title: 'Retos & Flashcards 3D' },
+                    { key: 'text', title: 'Texto & Editorial' },
+                    { key: 'code_media', title: 'Video, Código & Medios' },
+                    { key: 'interactive', title: 'Actividades Interactivas' },
+                    { key: 'structure', title: 'Tablas, Pasos & Diagramas' },
+                    { key: 'canva', title: 'Diseño & Layout' },
                   ] as const
                 ).map((cat) => {
                   const items = filteredTools.filter((t) => t.category === cat.key);
@@ -1490,299 +1499,445 @@ export default function CmsStudioEditor({
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'space-between',
-                    marginBottom: '0.5rem',
+                    gap: '0.5rem',
+                    marginBottom: '0.75rem',
                   }}
                 >
-                  <span className="cms-drawer-section-title" style={{ margin: 0 }}>
-                    Estructura Académica
-                  </span>
+                  <div>
+                    <span className="cms-drawer-section-title" style={{ margin: 0, display: 'block' }}>
+                      Temario del Curso
+                    </span>
+                    <span style={{ fontSize: '0.72rem', color: 'var(--ac-muted)' }}>
+                      {course.modulos.length} módulos ·{' '}
+                      {course.modulos.reduce((s, m) => s + m.lecciones.length, 0)} unidades ·{' '}
+                      <strong style={{ color: 'var(--ac-heading)' }}>
+                        {course.modulos.reduce(
+                          (acc, m) =>
+                            acc +
+                            m.lecciones.reduce(
+                              (s, l) =>
+                                s +
+                                (Number(l.peso_puntos) ||
+                                  (l.formato_unidad === 'examen'
+                                    ? 50
+                                    : l.formato_unidad === 'laboratorio'
+                                      ? 30
+                                      : 10)),
+                              0
+                            ),
+                          0
+                        )}{' '}
+                        pts
+                      </strong>
+                    </span>
+                  </div>
                   <button
                     type="button"
                     onClick={addModule}
-                    className="cms-pill-toggle preview-active"
-                    style={{ padding: '0.3rem 0.6rem', fontSize: '0.73rem' }}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '0.3rem',
+                      padding: '0.42rem 0.72rem',
+                      borderRadius: '8px',
+                      border: 'none',
+                      background: activeTheme === 'light' ? '#0f172a' : '#4f46e5',
+                      color: '#ffffff',
+                      fontSize: '0.73rem',
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                      flexShrink: 0,
+                    }}
                   >
                     <Plus size={13} /> Módulo
                   </button>
                 </div>
 
-                <div
-                  style={{
-                    fontSize: '0.73rem',
-                    color: 'var(--ac-muted)',
-                    marginBottom: '0.85rem',
-                    padding: '0.5rem 0.7rem',
-                    borderRadius: '8px',
-                    background: 'var(--ac-surface-2)',
-                    border: '1px solid var(--ac-border)',
-                  }}
-                >
-                  Peso total del curso:{' '}
-                  <strong style={{ color: 'var(--ac-heading)' }}>
-                    {course.modulos.reduce(
-                      (acc, m) =>
-                        acc +
-                        m.lecciones.reduce(
-                          (s, l) =>
-                            s +
-                            (Number(l.peso_puntos) ||
-                              (l.formato_unidad === 'examen'
-                                ? 50
-                                : l.formato_unidad === 'laboratorio'
-                                ? 30
-                                : 10)),
-                          0
-                        ),
-                      0
-                    )}{' '}
-                    pts
-                  </strong>
-                </div>
-
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
-                  {course.modulos.map((mod, mIdx) => (
-                    <div
-                      key={mod.id}
-                      style={{
-                        background: 'var(--ac-surface-2)',
-                        border: '1px solid var(--ac-border)',
-                        borderRadius: '10px',
-                        padding: '0.7rem',
-                      }}
-                    >
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.25rem', marginBottom: '0.55rem' }}>
-                        <input
-                          type="text"
-                          value={mod.titulo}
-                          onChange={(e) => {
-                            const val = e.target.value;
-                            commitCourseChange((prev) => ({
-                              ...prev,
-                              modulos: prev.modulos.map((m, i) =>
-                                i === mIdx ? { ...m, titulo: val } : m
-                              ),
-                            }));
-                          }}
-                          className="cms-input"
-                          style={{ padding: '0.36rem 0.5rem', fontSize: '0.78rem', fontWeight: 700 }}
-                        />
-                        <button
-                          type="button"
-                          disabled={mIdx === 0}
-                          onClick={() => moveModule(mIdx, -1)}
-                          className="cms-mini-icon-btn"
-                          title="Subir módulo"
-                          style={{ opacity: mIdx === 0 ? 0.3 : 1 }}
-                        >
-                          <ArrowUp size={13} />
-                        </button>
-                        <button
-                          type="button"
-                          disabled={mIdx === course.modulos.length - 1}
-                          onClick={() => moveModule(mIdx, 1)}
-                          className="cms-mini-icon-btn"
-                          title="Bajar módulo"
-                          style={{ opacity: mIdx === course.modulos.length - 1 ? 0.3 : 1 }}
-                        >
-                          <ArrowDown size={13} />
-                        </button>
-                        {course.modulos.length > 1 && (
-                          <button
-                            type="button"
-                            onClick={() => deleteModule(mIdx)}
-                            className="cms-mini-icon-btn"
-                            title="Eliminar módulo"
-                          >
-                            <Trash2 size={13} color="#dc2626" />
-                          </button>
-                        )}
-                      </div>
-
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
-                        {mod.lecciones.map((lec, lIdx) => {
-                          const isCurrent = mIdx === safeModIdx && lIdx === safeLecIdx;
-                          const uFmt = lec.formato_unidad || (lec.tipo === 'examen' ? 'examen' : 'leccion');
-                          const badgeCfg =
-                            uFmt === 'examen'
-                              ? { text: 'EXAM', color: '#4f46e5', bg: 'var(--ac-accent-soft)' }
-                              : uFmt === 'laboratorio'
-                              ? { text: 'LAB', color: '#0284c7', bg: 'rgba(2,132,199,0.12)' }
-                              : { text: 'LEC', color: 'var(--ac-muted)', bg: 'var(--ac-surface)' };
-                          const pts =
-                            Number(lec.peso_puntos) ||
-                            (uFmt === 'examen' ? 50 : uFmt === 'laboratorio' ? 30 : 10);
-
-                          return (
-                            <div
-                              key={lec.id}
-                              onClick={() => {
-                                setActiveModIdx(mIdx);
-                                setActiveLecIdx(lIdx);
-                                setSelectedBlockId(null);
-                              }}
-                              style={{
-                                display: 'flex',
-                                flexDirection: 'column',
-                                gap: '0.3rem',
-                                padding: '0.45rem 0.52rem',
-                                borderRadius: '8px',
-                                cursor: 'pointer',
-                                background: isCurrent
-                                  ? 'var(--ac-accent-soft)'
-                                  : 'var(--ac-surface)',
-                                border: isCurrent
-                                  ? '1px solid var(--ac-accent)'
-                                  : '1px solid var(--ac-border)',
-                                fontSize: '0.76rem',
-                                color: isCurrent ? 'var(--ac-heading)' : 'var(--ac-prose)',
-                              }}
-                            >
-                              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.3rem' }}>
-                                <div style={{ display: 'flex', alignItems: 'center', gap: '0.32rem', minWidth: 0 }}>
-                                  <span
-                                    style={{
-                                      padding: '0.1rem 0.34rem',
-                                      borderRadius: '4px',
-                                      background: badgeCfg.bg,
-                                      color: badgeCfg.color,
-                                      border: '1px solid var(--ac-border)',
-                                      fontFamily: 'monospace',
-                                      fontSize: '0.6rem',
-                                      fontWeight: 800,
-                                      flexShrink: 0,
-                                    }}
-                                  >
-                                    {badgeCfg.text}
-                                  </span>
-                                  <span
-                                    style={{
-                                      overflow: 'hidden',
-                                      textOverflow: 'ellipsis',
-                                      whiteSpace: 'nowrap',
-                                      fontWeight: isCurrent ? 700 : 500,
-                                    }}
-                                  >
-                                    {lec.titulo}
-                                  </span>
-                                </div>
-                                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.1rem', flexShrink: 0 }}>
-                                  <span style={{ fontSize: '0.64rem', color: 'var(--ac-muted)', marginRight: '0.15rem' }}>{pts}p</span>
-                                  <button
-                                    type="button"
-                                    disabled={lIdx === 0}
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      moveLesson(mIdx, lIdx, -1);
-                                    }}
-                                    className="cms-mini-icon-btn"
-                                    title="Subir lección"
-                                    style={{ opacity: lIdx === 0 ? 0.25 : 1 }}
-                                  >
-                                    <ArrowUp size={11} />
-                                  </button>
-                                  <button
-                                    type="button"
-                                    disabled={lIdx === mod.lecciones.length - 1}
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      moveLesson(mIdx, lIdx, 1);
-                                    }}
-                                    className="cms-mini-icon-btn"
-                                    title="Bajar lección"
-                                    style={{ opacity: lIdx === mod.lecciones.length - 1 ? 0.25 : 1 }}
-                                  >
-                                    <ArrowDown size={11} />
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      duplicateLesson(mIdx, lIdx);
-                                    }}
-                                    className="cms-mini-icon-btn"
-                                    title="Duplicar"
-                                  >
-                                    <Copy size={11} />
-                                  </button>
-                                  {mod.lecciones.length > 1 && (
-                                    <button
-                                      type="button"
-                                      onClick={(e) => {
-                                        e.stopPropagation();
-                                        deleteLesson(mIdx, lIdx);
-                                      }}
-                                      className="cms-mini-icon-btn"
-                                      title="Eliminar"
-                                    >
-                                      <Trash2 size={11} color="#dc2626" />
-                                    </button>
-                                  )}
-                                </span>
-                              </div>
-                              {isCurrent && course.modulos.length > 1 && mod.lecciones.length > 1 && (
-                                <div
-                                  onClick={(e) => e.stopPropagation()}
-                                  style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', paddingTop: '0.2rem', borderTop: '1px dashed var(--ac-border)' }}
-                                >
-                                  <span style={{ fontSize: '0.66rem', color: 'var(--ac-muted)' }}>Mover a:</span>
-                                  <select
-                                    value={mIdx}
-                                    onChange={(e) => moveLessonToModule(mIdx, lIdx, Number(e.target.value))}
-                                    className="cms-select"
-                                    style={{ padding: '0.18rem 0.35rem', fontSize: '0.68rem', flex: 1 }}
-                                  >
-                                    {course.modulos.map((targetM, tIdx) => (
-                                      <option key={targetM.id} value={tIdx}>
-                                        M{tIdx + 1}: {targetM.titulo.slice(0, 24)}
-                                      </option>
-                                    ))}
-                                  </select>
-                                </div>
-                              )}
-                            </div>
-                          );
-                        })}
-                      </div>
-
-                      {/* 3 Botones dedicados para agregar Lección, Examen o Laboratorio */}
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.9rem' }}>
+                  {course.modulos.map((mod, mIdx) => {
+                    const isCollapsed = Boolean(collapsedModules[mod.id]);
+                    return (
                       <div
+                        key={mod.id}
                         style={{
-                          display: 'grid',
-                          gridTemplateColumns: '1fr 1fr 1fr',
-                          gap: '0.3rem',
-                          marginTop: '0.6rem',
+                          background: 'var(--ac-surface-2)',
+                          border: '1px solid var(--ac-border)',
+                          borderRadius: '12px',
+                          padding: '0.75rem',
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: '0.6rem',
                         }}
                       >
-                        <button
-                          type="button"
-                          onClick={() => addUnitToModule(mIdx, 'leccion')}
-                          className="cms-pill-toggle"
-                          style={{ padding: '0.34rem 0.2rem', fontSize: '0.68rem', justifyContent: 'center' }}
-                          title="Agregar Lección con Lienzo Libre"
-                        >
-                          + Lección
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => addUnitToModule(mIdx, 'examen')}
-                          className="cms-pill-toggle"
-                          style={{ padding: '0.34rem 0.2rem', fontSize: '0.68rem', justifyContent: 'center' }}
-                          title="Agregar Plantilla Exclusiva de Examen"
-                        >
-                          + Examen
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => addUnitToModule(mIdx, 'laboratorio')}
-                          className="cms-pill-toggle"
-                          style={{ padding: '0.34rem 0.2rem', fontSize: '0.68rem', justifyContent: 'center' }}
-                          title="Agregar Plantilla Exclusiva de Laboratorio Práctico"
-                        >
-                          + Lab
-                        </button>
+                        {/* Cabecera del Módulo: etiqueta + controles en línea 1, título amplio en línea 2 */}
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.38rem' }}>
+                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.35rem' }}>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setCollapsedModules((prev) => ({ ...prev, [mod.id]: !isCollapsed }))
+                              }
+                              style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '0.28rem',
+                                background: 'none',
+                                border: 'none',
+                                padding: 0,
+                                cursor: 'pointer',
+                                fontSize: '0.68rem',
+                                fontWeight: 800,
+                                letterSpacing: '0.07em',
+                                textTransform: 'uppercase',
+                                color: 'var(--ac-accent)',
+                              }}
+                            >
+                              <ChevronDown
+                                size={13}
+                                style={{
+                                  transform: isCollapsed ? 'rotate(-90deg)' : 'rotate(0deg)',
+                                  transition: 'transform 0.15s ease',
+                                }}
+                              />
+                              Módulo {mIdx + 1} · {mod.lecciones.length}{' '}
+                              {mod.lecciones.length === 1 ? 'clase' : 'clases'}
+                            </button>
+
+                            <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.15rem' }}>
+                              <button
+                                type="button"
+                                disabled={mIdx === 0}
+                                onClick={() => moveModule(mIdx, -1)}
+                                className="cms-mini-icon-btn"
+                                title="Subir módulo"
+                                style={{ opacity: mIdx === 0 ? 0.28 : 1 }}
+                              >
+                                <ArrowUp size={13} />
+                              </button>
+                              <button
+                                type="button"
+                                disabled={mIdx === course.modulos.length - 1}
+                                onClick={() => moveModule(mIdx, 1)}
+                                className="cms-mini-icon-btn"
+                                title="Bajar módulo"
+                                style={{ opacity: mIdx === course.modulos.length - 1 ? 0.28 : 1 }}
+                              >
+                                <ArrowDown size={13} />
+                              </button>
+                              {course.modulos.length > 1 && (
+                                <button
+                                  type="button"
+                                  onClick={() => deleteModule(mIdx)}
+                                  className="cms-mini-icon-btn"
+                                  title="Eliminar módulo"
+                                >
+                                  <Trash2 size={13} color="#dc2626" />
+                                </button>
+                              )}
+                            </div>
+                          </div>
+
+                          <input
+                            type="text"
+                            value={mod.titulo}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              commitCourseChange((prev) => ({
+                                ...prev,
+                                modulos: prev.modulos.map((m, i) =>
+                                  i === mIdx ? { ...m, titulo: val } : m
+                                ),
+                              }));
+                            }}
+                            placeholder="Nombre del módulo..."
+                            className="cms-input"
+                            style={{
+                              padding: '0.45rem 0.65rem',
+                              fontSize: '0.84rem',
+                              fontWeight: 700,
+                              background: 'var(--ac-surface)',
+                            }}
+                          />
+                        </div>
+
+                        {/* Lista de Lecciones en formato tarjeta limpia de 2 filas (sin recortar nombres) */}
+                        {!isCollapsed && (
+                          <>
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
+                              {mod.lecciones.map((lec, lIdx) => {
+                                const isCurrent = mIdx === safeModIdx && lIdx === safeLecIdx;
+                                const uFmt =
+                                  lec.formato_unidad || (lec.tipo === 'examen' ? 'examen' : 'leccion');
+                                const badgeCfg =
+                                  uFmt === 'examen'
+                                    ? {
+                                        text: 'Examen',
+                                        color: '#4f46e5',
+                                        bg: 'rgba(79, 70, 229, 0.1)',
+                                        icon: <FileQuestion size={13} color="#4f46e5" />,
+                                      }
+                                    : uFmt === 'laboratorio'
+                                      ? {
+                                          text: 'Lab',
+                                          color: '#0284c7',
+                                          bg: 'rgba(2, 132, 199, 0.1)',
+                                          icon: <FlaskConical size={13} color="#0284c7" />,
+                                        }
+                                      : lec.tipo === 'video'
+                                        ? {
+                                            text: 'Video',
+                                            color: '#475569',
+                                            bg: 'var(--ac-surface-2)',
+                                            icon: <Video size={13} color="#4f46e5" />,
+                                          }
+                                        : {
+                                            text: 'Clase',
+                                            color: '#475569',
+                                            bg: 'var(--ac-surface-2)',
+                                            icon: <BookOpen size={13} color="var(--ac-muted)" />,
+                                          };
+                                const pts =
+                                  Number(lec.peso_puntos) ||
+                                  (uFmt === 'examen' ? 50 : uFmt === 'laboratorio' ? 30 : 10);
+                                const isFreePreview =
+                                  Boolean(lec.configuracion_pagina?.vistaPreviaGratuita) ||
+                                  (mIdx === 0 && lIdx === 0 && uFmt === 'leccion');
+
+                                return (
+                                  <div
+                                    key={lec.id}
+                                    onClick={() => {
+                                      setActiveModIdx(mIdx);
+                                      setActiveLecIdx(lIdx);
+                                      setSelectedBlockId(null);
+                                    }}
+                                    style={{
+                                      display: 'flex',
+                                      flexDirection: 'column',
+                                      gap: '0.42rem',
+                                      padding: '0.62rem 0.72rem',
+                                      borderRadius: '10px',
+                                      cursor: 'pointer',
+                                      background: isCurrent
+                                        ? activeTheme === 'light'
+                                          ? '#ffffff'
+                                          : 'rgba(79, 70, 229, 0.14)'
+                                        : 'var(--ac-surface)',
+                                      border: isCurrent
+                                        ? '1.5px solid var(--ac-accent)'
+                                        : '1px solid var(--ac-border)',
+                                      boxShadow: isCurrent
+                                        ? '0 2px 10px rgba(79, 70, 229, 0.12)'
+                                        : 'none',
+                                    }}
+                                  >
+                                    {/* Fila 1: Ícono + Título completo legible (hasta 2 líneas) */}
+                                    <div style={{ display: 'flex', alignItems: 'flex-start', gap: '0.48rem' }}>
+                                      <span style={{ marginTop: 2, flexShrink: 0 }}>{badgeCfg.icon}</span>
+                                      <span
+                                        style={{
+                                          fontSize: '0.82rem',
+                                          fontWeight: isCurrent ? 700 : 600,
+                                          color: 'var(--ac-heading)',
+                                          lineHeight: 1.35,
+                                          display: '-webkit-box',
+                                          WebkitLineClamp: 2,
+                                          WebkitBoxOrient: 'vertical',
+                                          overflow: 'hidden',
+                                        }}
+                                      >
+                                        {lec.titulo || 'Sin título'}
+                                      </span>
+                                    </div>
+
+                                    {/* Fila 2: Tipo + Puntos + Gratis a la izq | Controles a la der */}
+                                    <div
+                                      style={{
+                                        display: 'flex',
+                                        alignItems: 'center',
+                                        justifyContent: 'space-between',
+                                        gap: '0.35rem',
+                                        paddingTop: '0.28rem',
+                                        borderTop: '1px solid var(--ac-border)',
+                                      }}
+                                    >
+                                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.32rem', flexWrap: 'wrap' }}>
+                                        <span
+                                          style={{
+                                            padding: '0.1rem 0.42rem',
+                                            borderRadius: '999px',
+                                            background: badgeCfg.bg,
+                                            color: badgeCfg.color,
+                                            fontSize: '0.66rem',
+                                            fontWeight: 700,
+                                          }}
+                                        >
+                                          {badgeCfg.text}
+                                        </span>
+                                        <span style={{ fontSize: '0.68rem', color: 'var(--ac-muted)', fontWeight: 600 }}>
+                                          {pts} pts
+                                        </span>
+                                        {isFreePreview && (
+                                          <span
+                                            style={{
+                                              padding: '0.08rem 0.38rem',
+                                              borderRadius: '999px',
+                                              background: 'rgba(16, 185, 129, 0.12)',
+                                              color: '#059669',
+                                              fontSize: '0.63rem',
+                                              fontWeight: 700,
+                                            }}
+                                          >
+                                            Preview
+                                          </span>
+                                        )}
+                                      </div>
+
+                                      <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.12rem' }}>
+                                        <button
+                                          type="button"
+                                          disabled={lIdx === 0}
+                                          onClick={(e) => {
+                                            e.stopPropagation();
+                                            moveLesson(mIdx, lIdx, -1);
+                                          }}
+                                          className="cms-mini-icon-btn"
+                                          title="Subir lección"
+                                          style={{ opacity: lIdx === 0 ? 0.25 : 1 }}
+                                        >
+                                          <ArrowUp size={12} />
+                                        </button>
+                                        <button
+                                          type="button"
+                                          disabled={lIdx === mod.lecciones.length - 1}
+                                          onClick={(e) => {
+                                            e.stopPropagation();
+                                            moveLesson(mIdx, lIdx, 1);
+                                          }}
+                                          className="cms-mini-icon-btn"
+                                          title="Bajar lección"
+                                          style={{ opacity: lIdx === mod.lecciones.length - 1 ? 0.25 : 1 }}
+                                        >
+                                          <ArrowDown size={12} />
+                                        </button>
+                                        <button
+                                          type="button"
+                                          onClick={(e) => {
+                                            e.stopPropagation();
+                                            duplicateLesson(mIdx, lIdx);
+                                          }}
+                                          className="cms-mini-icon-btn"
+                                          title="Duplicar clase"
+                                        >
+                                          <Copy size={12} />
+                                        </button>
+                                        {mod.lecciones.length > 1 && (
+                                          <button
+                                            type="button"
+                                            onClick={(e) => {
+                                              e.stopPropagation();
+                                              deleteLesson(mIdx, lIdx);
+                                            }}
+                                            className="cms-mini-icon-btn"
+                                            title="Eliminar clase"
+                                          >
+                                            <Trash2 size={12} color="#dc2626" />
+                                          </button>
+                                        )}
+                                      </div>
+                                    </div>
+
+                                    {isCurrent && course.modulos.length > 1 && mod.lecciones.length > 1 && (
+                                      <div
+                                        onClick={(e) => e.stopPropagation()}
+                                        style={{
+                                          display: 'flex',
+                                          alignItems: 'center',
+                                          gap: '0.4rem',
+                                          paddingTop: '0.3rem',
+                                          borderTop: '1px dashed var(--ac-border)',
+                                        }}
+                                      >
+                                        <span style={{ fontSize: '0.68rem', color: 'var(--ac-muted)', whiteSpace: 'nowrap' }}>
+                                          Mover a:
+                                        </span>
+                                        <select
+                                          value={mIdx}
+                                          onChange={(e) =>
+                                            moveLessonToModule(mIdx, lIdx, Number(e.target.value))
+                                          }
+                                          className="cms-select"
+                                          style={{ padding: '0.22rem 0.4rem', fontSize: '0.7rem', flex: 1 }}
+                                        >
+                                          {course.modulos.map((targetM, tIdx) => (
+                                            <option key={targetM.id} value={tIdx}>
+                                              M{tIdx + 1}: {targetM.titulo.slice(0, 26)}
+                                            </option>
+                                          ))}
+                                        </select>
+                                      </div>
+                                    )}
+                                  </div>
+                                );
+                              })}
+                            </div>
+
+                            {/* Botones limpios y en una sola línea para agregar unidades */}
+                            <div
+                              style={{
+                                display: 'grid',
+                                gridTemplateColumns: '1fr 1fr 1fr',
+                                gap: '0.35rem',
+                              }}
+                            >
+                              <button
+                                type="button"
+                                onClick={() => addUnitToModule(mIdx, 'leccion')}
+                                className="cms-pill-toggle"
+                                style={{
+                                  padding: '0.4rem 0.25rem',
+                                  fontSize: '0.71rem',
+                                  justifyContent: 'center',
+                                  whiteSpace: 'nowrap',
+                                }}
+                                title="Agregar Lección"
+                              >
+                                + Clase
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => addUnitToModule(mIdx, 'laboratorio')}
+                                className="cms-pill-toggle"
+                                style={{
+                                  padding: '0.4rem 0.25rem',
+                                  fontSize: '0.71rem',
+                                  justifyContent: 'center',
+                                  whiteSpace: 'nowrap',
+                                }}
+                                title="Agregar Laboratorio Práctico"
+                              >
+                                + Lab
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => addUnitToModule(mIdx, 'examen')}
+                                className="cms-pill-toggle"
+                                style={{
+                                  padding: '0.4rem 0.25rem',
+                                  fontSize: '0.71rem',
+                                  justifyContent: 'center',
+                                  whiteSpace: 'nowrap',
+                                }}
+                                title="Agregar Examen Evaluable"
+                              >
+                                + Examen
+                              </button>
+                            </div>
+                          </>
+                        )}
                       </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               </div>
             )}
@@ -3152,6 +3307,10 @@ export default function CmsStudioEditor({
                                   { type: 'callout', label: 'Nota' },
                                   { type: 'table', label: 'Tabla' },
                                   { type: 'quiz', label: 'Quiz' },
+                                  { type: 'order_steps', label: 'Ordenar' },
+                                  { type: 'match_pairs', label: 'Emparejar' },
+                                  { type: 'decision_scenario', label: 'Caso Práctico' },
+                                  { type: 'image_hotspots', label: 'Hotspots' },
                                   { type: 'code_challenge', label: 'Reto' },
                                 ] as Array<{ type: BlockType; label: string }>
                               ).map((opt) => (
@@ -5807,6 +5966,417 @@ export default function CmsStudioEditor({
                           <option value="space">Espacio en Blanco</option>
                         </select>
                       </div>
+                    )}
+
+                    {/* 1. ORDENAR SECUENCIA */}
+                    {selectedBlock.type === 'order_steps' && (
+                      <>
+                        <div className="cms-field-group">
+                          <label className="cms-label">Consigna de la Actividad</label>
+                          <textarea
+                            rows={2}
+                            className="cms-textarea"
+                            value={selectedBlock.orderPrompt || ''}
+                            onChange={(e) => updateSelectedBlock({ orderPrompt: e.target.value })}
+                          />
+                        </div>
+                        <div className="cms-field-group">
+                          <label className="cms-label">Pasos en Orden CORRECTO (se barajan al estudiante)</label>
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
+                            {(selectedBlock.orderSteps || []).map((stepText, idx) => (
+                              <div key={idx} style={{ display: 'flex', gap: '0.3rem', alignItems: 'center' }}>
+                                <span style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--ac-muted)', width: 18 }}>
+                                  {idx + 1}.
+                                </span>
+                                <input
+                                  type="text"
+                                  className="cms-input"
+                                  style={{ flex: 1, padding: '0.4rem 0.55rem', fontSize: '0.78rem' }}
+                                  value={stepText}
+                                  onChange={(e) => {
+                                    const next = [...(selectedBlock.orderSteps || [])];
+                                    next[idx] = e.target.value;
+                                    updateSelectedBlock({ orderSteps: next });
+                                  }}
+                                />
+                                <button
+                                  type="button"
+                                  className="cms-mini-icon-btn"
+                                  onClick={() =>
+                                    updateSelectedBlock({
+                                      orderSteps: (selectedBlock.orderSteps || []).filter((_, i) => i !== idx),
+                                    })
+                                  }
+                                >
+                                  <Trash2 size={13} color="#dc2626" />
+                                </button>
+                              </div>
+                            ))}
+                            <button
+                              type="button"
+                              onClick={() =>
+                                updateSelectedBlock({
+                                  orderSteps: [
+                                    ...(selectedBlock.orderSteps || []),
+                                    `Paso ${(selectedBlock.orderSteps || []).length + 1}`,
+                                  ],
+                                })
+                              }
+                              className="cms-pill-toggle"
+                              style={{ justifyContent: 'center', fontSize: '0.75rem' }}
+                            >
+                              <Plus size={13} /> Añadir Paso
+                            </button>
+                          </div>
+                        </div>
+                        <div className="cms-field-group">
+                          <label className="cms-label">Explicación al acertar</label>
+                          <textarea
+                            rows={2}
+                            className="cms-textarea"
+                            value={selectedBlock.orderExplanation || ''}
+                            onChange={(e) => updateSelectedBlock({ orderExplanation: e.target.value })}
+                          />
+                        </div>
+                      </>
+                    )}
+
+                    {/* 2. EMPAREJAR CONCEPTOS */}
+                    {selectedBlock.type === 'match_pairs' && (
+                      <>
+                        <div className="cms-field-group">
+                          <label className="cms-label">Instrucción</label>
+                          <input
+                            type="text"
+                            className="cms-input"
+                            value={selectedBlock.matchPrompt || ''}
+                            onChange={(e) => updateSelectedBlock({ matchPrompt: e.target.value })}
+                          />
+                        </div>
+                        <div className="cms-field-group">
+                          <label className="cms-label">Parejas Correctas (Concepto ↔ Definición)</label>
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
+                            {(selectedBlock.matchPairs || []).map((pair, idx) => (
+                              <div
+                                key={pair.id || idx}
+                                style={{
+                                  padding: '0.55rem',
+                                  borderRadius: '8px',
+                                  background: 'var(--ac-surface-2)',
+                                  border: '1px solid var(--ac-border)',
+                                  display: 'flex',
+                                  flexDirection: 'column',
+                                  gap: '0.35rem',
+                                }}
+                              >
+                                <div style={{ display: 'flex', gap: '0.3rem', alignItems: 'center' }}>
+                                  <input
+                                    type="text"
+                                    className="cms-input"
+                                    style={{ flex: 1, padding: '0.35rem 0.5rem', fontSize: '0.76rem', fontWeight: 700 }}
+                                    placeholder="Concepto izquierdo"
+                                    value={pair.left}
+                                    onChange={(e) => {
+                                      const next = [...(selectedBlock.matchPairs || [])];
+                                      next[idx] = { ...pair, left: e.target.value };
+                                      updateSelectedBlock({ matchPairs: next });
+                                    }}
+                                  />
+                                  <button
+                                    type="button"
+                                    className="cms-mini-icon-btn"
+                                    onClick={() =>
+                                      updateSelectedBlock({
+                                        matchPairs: (selectedBlock.matchPairs || []).filter((_, i) => i !== idx),
+                                      })
+                                    }
+                                  >
+                                    <Trash2 size={13} color="#dc2626" />
+                                  </button>
+                                </div>
+                                <input
+                                  type="text"
+                                  className="cms-input"
+                                  style={{ padding: '0.35rem 0.5rem', fontSize: '0.75rem' }}
+                                  placeholder="Definición o respuesta derecha"
+                                  value={pair.right}
+                                  onChange={(e) => {
+                                    const next = [...(selectedBlock.matchPairs || [])];
+                                    next[idx] = { ...pair, right: e.target.value };
+                                    updateSelectedBlock({ matchPairs: next });
+                                  }}
+                                />
+                              </div>
+                            ))}
+                            <button
+                              type="button"
+                              onClick={() =>
+                                updateSelectedBlock({
+                                  matchPairs: [
+                                    ...(selectedBlock.matchPairs || []),
+                                    {
+                                      id: `mp_${Date.now()}`,
+                                      left: 'Nuevo concepto',
+                                      right: 'Definición correspondiente',
+                                    },
+                                  ],
+                                })
+                              }
+                              className="cms-pill-toggle"
+                              style={{ justifyContent: 'center', fontSize: '0.75rem' }}
+                            >
+                              <Plus size={13} /> Añadir Pareja
+                            </button>
+                          </div>
+                        </div>
+                      </>
+                    )}
+
+                    {/* 3. ESCENARIO DE DECISIÓN */}
+                    {selectedBlock.type === 'decision_scenario' && (
+                      <>
+                        <div className="cms-field-group">
+                          <label className="cms-label">Título del Caso Práctico</label>
+                          <input
+                            type="text"
+                            className="cms-input"
+                            value={selectedBlock.scenarioTitle || ''}
+                            onChange={(e) => updateSelectedBlock({ scenarioTitle: e.target.value })}
+                          />
+                        </div>
+                        <div className="cms-field-group">
+                          <label className="cms-label">Situación / Contexto</label>
+                          <textarea
+                            rows={3}
+                            className="cms-textarea"
+                            value={selectedBlock.scenarioContext || ''}
+                            onChange={(e) => updateSelectedBlock({ scenarioContext: e.target.value })}
+                          />
+                        </div>
+                        <div className="cms-field-group">
+                          <label className="cms-label">Opciones de Decisión y Consecuencias</label>
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
+                            {(selectedBlock.scenarioOptions || []).map((opt, idx) => (
+                              <div
+                                key={opt.id || idx}
+                                style={{
+                                  padding: '0.6rem',
+                                  borderRadius: '8px',
+                                  background: 'var(--ac-surface-2)',
+                                  border: '1px solid var(--ac-border)',
+                                  display: 'flex',
+                                  flexDirection: 'column',
+                                  gap: '0.35rem',
+                                }}
+                              >
+                                <div style={{ display: 'flex', gap: '0.3rem', alignItems: 'center' }}>
+                                  <select
+                                    className="cms-select"
+                                    style={{ flex: 1, padding: '0.3rem 0.45rem', fontSize: '0.72rem' }}
+                                    value={opt.quality}
+                                    onChange={(e) => {
+                                      const next = [...(selectedBlock.scenarioOptions || [])];
+                                      next[idx] = { ...opt, quality: e.target.value as any };
+                                      updateSelectedBlock({ scenarioOptions: next });
+                                    }}
+                                  >
+                                    <option value="best">✔ Decisión Recomendada</option>
+                                    <option value="partial">⚠ Decisión Parcial</option>
+                                    <option value="wrong">✖ Decisión Riesgosa</option>
+                                  </select>
+                                  <button
+                                    type="button"
+                                    className="cms-mini-icon-btn"
+                                    onClick={() =>
+                                      updateSelectedBlock({
+                                        scenarioOptions: (selectedBlock.scenarioOptions || []).filter((_, i) => i !== idx),
+                                      })
+                                    }
+                                  >
+                                    <Trash2 size={13} color="#dc2626" />
+                                  </button>
+                                </div>
+                                <input
+                                  type="text"
+                                  className="cms-input"
+                                  style={{ padding: '0.36rem 0.5rem', fontSize: '0.76rem' }}
+                                  placeholder="Texto de la opción"
+                                  value={opt.label}
+                                  onChange={(e) => {
+                                    const next = [...(selectedBlock.scenarioOptions || [])];
+                                    next[idx] = { ...opt, label: e.target.value };
+                                    updateSelectedBlock({ scenarioOptions: next });
+                                  }}
+                                />
+                                <textarea
+                                  rows={2}
+                                  className="cms-textarea"
+                                  style={{ padding: '0.36rem 0.5rem', fontSize: '0.74rem' }}
+                                  placeholder="Consecuencia / retroalimentación..."
+                                  value={opt.outcome}
+                                  onChange={(e) => {
+                                    const next = [...(selectedBlock.scenarioOptions || [])];
+                                    next[idx] = { ...opt, outcome: e.target.value };
+                                    updateSelectedBlock({ scenarioOptions: next });
+                                  }}
+                                />
+                              </div>
+                            ))}
+                            <button
+                              type="button"
+                              onClick={() =>
+                                updateSelectedBlock({
+                                  scenarioOptions: [
+                                    ...(selectedBlock.scenarioOptions || []),
+                                    {
+                                      id: `opt_${Date.now()}`,
+                                      label: 'Nueva opción de decisión',
+                                      outcome: 'Explica el resultado de tomar esta decisión.',
+                                      quality: 'partial',
+                                    },
+                                  ],
+                                })
+                              }
+                              className="cms-pill-toggle"
+                              style={{ justifyContent: 'center', fontSize: '0.75rem' }}
+                            >
+                              <Plus size={13} /> Añadir Opción
+                            </button>
+                          </div>
+                        </div>
+                      </>
+                    )}
+
+                    {/* 4. IMAGEN CON HOTSPOTS */}
+                    {selectedBlock.type === 'image_hotspots' && (
+                      <>
+                        <div className="cms-field-group">
+                          <label className="cms-label">Título del Diagrama</label>
+                          <input
+                            type="text"
+                            className="cms-input"
+                            value={selectedBlock.hotspotsTitle || ''}
+                            onChange={(e) => updateSelectedBlock({ hotspotsTitle: e.target.value })}
+                          />
+                        </div>
+                        <div className="cms-field-group">
+                          <label className="cms-label">Imagen Base (URL o Subir)</label>
+                          <input
+                            type="text"
+                            className="cms-input"
+                            placeholder="https://... o sube desde PC"
+                            value={selectedBlock.hotspotImageUrl || ''}
+                            onChange={(e) => updateSelectedBlock({ hotspotImageUrl: e.target.value })}
+                          />
+                          <label
+                            className="cms-pill-toggle"
+                            style={{ justifyContent: 'center', marginTop: '0.35rem', cursor: 'pointer' }}
+                          >
+                            <Upload size={13} /> Subir Imagen / Diagrama
+                            <input
+                              type="file"
+                              accept="image/*"
+                              style={{ display: 'none' }}
+                              onChange={async (e) => {
+                                const f = e.target.files?.[0];
+                                if (!f) return;
+                                const dataUrl = await compressImageToDataUrl(f, 1200, 0.84);
+                                updateSelectedBlock({ hotspotImageUrl: dataUrl });
+                              }}
+                            />
+                          </label>
+                        </div>
+                        <div className="cms-field-group">
+                          <label className="cms-label">Puntos Interactivos (haz clic en la imagen para añadir)</label>
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.55rem' }}>
+                            {(selectedBlock.hotspots || []).map((pin, idx) => (
+                              <div
+                                key={pin.id || idx}
+                                style={{
+                                  padding: '0.55rem',
+                                  borderRadius: '8px',
+                                  background: 'var(--ac-surface-2)',
+                                  border: '1px solid var(--ac-border)',
+                                  display: 'flex',
+                                  flexDirection: 'column',
+                                  gap: '0.32rem',
+                                }}
+                              >
+                                <div style={{ display: 'flex', gap: '0.3rem', alignItems: 'center' }}>
+                                  <span style={{ fontSize: '0.72rem', fontWeight: 800, color: 'var(--ac-accent)' }}>
+                                    #{idx + 1}
+                                  </span>
+                                  <input
+                                    type="text"
+                                    className="cms-input"
+                                    style={{ flex: 1, padding: '0.32rem 0.45rem', fontSize: '0.76rem', fontWeight: 700 }}
+                                    value={pin.title}
+                                    onChange={(e) => {
+                                      const next = [...(selectedBlock.hotspots || [])];
+                                      next[idx] = { ...pin, title: e.target.value };
+                                      updateSelectedBlock({ hotspots: next });
+                                    }}
+                                  />
+                                  <button
+                                    type="button"
+                                    className="cms-mini-icon-btn"
+                                    onClick={() =>
+                                      updateSelectedBlock({
+                                        hotspots: (selectedBlock.hotspots || []).filter((_, i) => i !== idx),
+                                      })
+                                    }
+                                  >
+                                    <Trash2 size={13} color="#dc2626" />
+                                  </button>
+                                </div>
+                                <textarea
+                                  rows={2}
+                                  className="cms-textarea"
+                                  style={{ padding: '0.32rem 0.45rem', fontSize: '0.74rem' }}
+                                  value={pin.description}
+                                  onChange={(e) => {
+                                    const next = [...(selectedBlock.hotspots || [])];
+                                    next[idx] = { ...pin, description: e.target.value };
+                                    updateSelectedBlock({ hotspots: next });
+                                  }}
+                                />
+                                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.35rem', fontSize: '0.7rem', color: 'var(--ac-muted)' }}>
+                                  <label>
+                                    X: {pin.x}%
+                                    <input
+                                      type="range"
+                                      min={4}
+                                      max={96}
+                                      value={pin.x}
+                                      onChange={(e) => {
+                                        const next = [...(selectedBlock.hotspots || [])];
+                                        next[idx] = { ...pin, x: Number(e.target.value) };
+                                        updateSelectedBlock({ hotspots: next });
+                                      }}
+                                      className="cms-range"
+                                    />
+                                  </label>
+                                  <label>
+                                    Y: {pin.y}%
+                                    <input
+                                      type="range"
+                                      min={6}
+                                      max={94}
+                                      value={pin.y}
+                                      onChange={(e) => {
+                                        const next = [...(selectedBlock.hotspots || [])];
+                                        next[idx] = { ...pin, y: Number(e.target.value) };
+                                        updateSelectedBlock({ hotspots: next });
+                                      }}
+                                      className="cms-range"
+                                    />
+                                  </label>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      </>
                     )}
                   </>
                 )}

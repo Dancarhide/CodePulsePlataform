@@ -29,7 +29,11 @@ export type BlockType =
   | 'embed'
   | 'code_challenge'
   | 'fill_blank'
-  | 'timeline';
+  | 'timeline'
+  | 'order_steps'
+  | 'match_pairs'
+  | 'decision_scenario'
+  | 'image_hotspots';
 
 export type UnitFormat = 'leccion' | 'examen' | 'laboratorio';
 
@@ -135,6 +139,27 @@ export interface VideoChapter {
   time: string; // ej. "02:30"
   seconds: number;
   title: string;
+}
+
+export interface MatchPairItem {
+  id: string;
+  left: string;
+  right: string;
+}
+
+export interface DecisionOptionItem {
+  id: string;
+  label: string;
+  outcome: string;
+  quality: 'best' | 'partial' | 'wrong';
+}
+
+export interface HotspotPin {
+  id: string;
+  x: number; // % horizontal (0-100)
+  y: number; // % vertical (0-100)
+  title: string;
+  description: string;
 }
 
 export interface TerminalLine {
@@ -356,6 +381,25 @@ export interface CmsBlock {
 
   // Capítulos de Video con Timestamps
   videoChapters?: VideoChapter[];
+
+  // 1. Actividad: Ordenar Secuencia
+  orderPrompt?: string;
+  orderSteps?: string[]; // En el orden CORRECTO; al estudiante se le muestran barajados
+  orderExplanation?: string;
+
+  // 2. Actividad: Emparejar Conceptos (Matching)
+  matchPrompt?: string;
+  matchPairs?: MatchPairItem[];
+
+  // 3. Actividad: Escenario de Decisión (Caso Práctico)
+  scenarioTitle?: string;
+  scenarioContext?: string;
+  scenarioOptions?: DecisionOptionItem[];
+
+  // 4. Visual Interactivo: Imagen con Hotspots
+  hotspotsTitle?: string;
+  hotspotImageUrl?: string;
+  hotspots?: HotspotPin[];
 }
 
 export interface CmsLesson {
@@ -912,6 +956,108 @@ export function createDefaultBlock(type: BlockType): CmsBlock {
             description:
               'Diecisiete líderes de la industria firman el Manifiesto Ágil consolidando el movimiento global.',
             accent: '#a78bfa',
+          },
+        ],
+      };
+
+    case 'order_steps':
+      return {
+        id,
+        type,
+        orderPrompt: 'Ordena cronológicamente los eventos principales dentro de un Sprint en Scrum:',
+        orderSteps: [
+          'Sprint Planning: el equipo define el objetivo y el trabajo del Sprint.',
+          'Daily Scrum: sincronización diaria breve de 15 minutos para inspeccionar el avance.',
+          'Sprint Review: inspección del Incremento junto con los interesados.',
+          'Sprint Retrospective: el equipo identifica mejoras para el siguiente Sprint.',
+        ],
+        orderExplanation:
+          'El ciclo inicia con la planificación, continúa con la inspección diaria, revisa el incremento entregado y cierra con la mejora del proceso.',
+      };
+
+    case 'match_pairs':
+      return {
+        id,
+        type,
+        matchPrompt: 'Relaciona cada concepto con su responsabilidad o definición correcta:',
+        matchPairs: [
+          {
+            id: `mp_${Date.now()}_1`,
+            left: 'Product Owner',
+            right: 'Maximiza el valor del producto y prioriza el Product Backlog.',
+          },
+          {
+            id: `mp_${Date.now()}_2`,
+            left: 'Scrum Master',
+            right: 'Facilita el marco de trabajo y elimina impedimentos del equipo.',
+          },
+          {
+            id: `mp_${Date.now()}_3`,
+            left: 'Developers',
+            right: 'Construyen el Incremento utilizable en cada Sprint.',
+          },
+        ],
+      };
+
+    case 'decision_scenario':
+      return {
+        id,
+        type,
+        scenarioTitle: 'Caso práctico: Cambio urgente a mitad del Sprint',
+        scenarioContext:
+          'A mitad de un Sprint de 2 semanas, un cliente pide agregar una funcionalidad nueva que no estaba planificada. ¿Cuál es la decisión profesional adecuada?',
+        scenarioOptions: [
+          {
+            id: `opt_${Date.now()}_1`,
+            label: 'Aceptarla de inmediato y pedir al equipo trabajar horas extra sin avisar al Product Owner.',
+            outcome:
+              'Esta decisión compromete la calidad, rompe el foco del Sprint Goal y genera deuda técnica e incertidumbre.',
+            quality: 'wrong',
+          },
+          {
+            id: `opt_${Date.now()}_2`,
+            label: 'Canalizar la solicitud al Product Owner para evaluarla, priorizarla en el Product Backlog y renegociar el alcance si aplica.',
+            outcome:
+              'Excelente decisión: respeta la priorización por valor, protege el objetivo del Sprint y mantiene la transparencia con el cliente.',
+            quality: 'best',
+          },
+          {
+            id: `opt_${Date.now()}_3`,
+            label: 'Rechazarla permanentemente sin escuchar el problema de negocio detrás de la petición.',
+            outcome:
+              'Aunque protege el Sprint actual, bloquea la adaptabilidad. Lo correcto es evaluar su valor con el Product Owner para un próximo Sprint.',
+            quality: 'partial',
+          },
+        ],
+      };
+
+    case 'image_hotspots':
+      return {
+        id,
+        type,
+        hotspotsTitle: 'Explora los puntos clave del diagrama',
+        hotspotImageUrl: '',
+        hotspots: [
+          {
+            id: `hs_${Date.now()}_1`,
+            x: 24,
+            y: 38,
+            title: '1. Entrada / Solicitud',
+            description: 'Punto donde inicia el flujo y se validan los parámetros iniciales.',
+          },
+          {
+            id: `hs_${Date.now()}_2`,
+            x: 52,
+            y: 54,
+            title: '2. Núcleo de Procesamiento',
+            description: 'Aplica las reglas de negocio principales y coordina dependencias.',
+          },
+          {
+            id: `hs_${Date.now()}_3`,
+            x: 78,
+            y: 35,
+            title: '3. Resultado / Salida',
+            description: 'Entrega la respuesta verificada y registra métricas de observabilidad.',
           },
         ],
       };
