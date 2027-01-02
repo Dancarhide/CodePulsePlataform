@@ -363,8 +363,12 @@ export default function CursosPage() {
 
           {/* BANNER "CONTINÚA DONDE TE QUEDASTE" */}
           {!loading && continueCourse && (
-            <Link href={`/cursos/${continueCourse.course.slug}`} className="ac-continue-card">
-              <div className="ac-continue-thumb">
+            <div className="ac-continue-card">
+              <Link
+                href={`/cursos/${continueCourse.course.slug}?view=overview`}
+                className="ac-continue-thumb"
+                title="Ver información y temario del curso"
+              >
                 {continueCourse.course.imagen_portada_url ? (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img
@@ -386,16 +390,20 @@ export default function CursosPage() {
                     <Play size={28} color="#a78bfa" />
                   </div>
                 )}
-              </div>
+              </Link>
 
-              <div style={{ minWidth: 0 }}>
+              <Link
+                href={`/cursos/${continueCourse.course.slug}?view=overview`}
+                style={{ minWidth: 0, textDecoration: 'none', color: 'inherit', display: 'block' }}
+                title="Ver información y temario del curso"
+              >
                 <div
                   style={{
                     fontSize: '0.72rem',
                     fontWeight: 700,
                     letterSpacing: '0.08em',
                     textTransform: 'uppercase',
-                    color: '#a78bfa',
+                    color: 'var(--ac-accent)',
                     marginBottom: '0.3rem',
                   }}
                 >
@@ -403,10 +411,10 @@ export default function CursosPage() {
                 </div>
                 <div
                   style={{
-                    fontFamily: "'Outfit', sans-serif",
-                    fontSize: '1.25rem',
+                    fontFamily: "'Plus Jakarta Sans', 'Outfit', sans-serif",
+                    fontSize: '1.22rem',
                     fontWeight: 700,
-                    color: '#ffffff',
+                    color: 'var(--ac-heading)',
                     marginBottom: '0.55rem',
                   }}
                 >
@@ -418,7 +426,7 @@ export default function CursosPage() {
                       flex: 1,
                       height: 6,
                       borderRadius: 999,
-                      background: 'rgba(255,255,255,0.08)',
+                      background: 'var(--ac-border)',
                       overflow: 'hidden',
                     }}
                   >
@@ -426,21 +434,25 @@ export default function CursosPage() {
                       style={{
                         height: '100%',
                         width: `${continueCourse.prog.percent}%`,
-                        background: 'linear-gradient(90deg, #7c3aed, #a78bfa)',
+                        background: 'var(--ac-accent)',
                         borderRadius: 999,
                       }}
                     />
                   </div>
-                  <span style={{ fontSize: '0.78rem', fontWeight: 700, color: '#e2e8f0' }}>
+                  <span style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--ac-heading)' }}>
                     {continueCourse.prog.percent}%
                   </span>
                 </div>
-              </div>
+              </Link>
 
-              <span className="ac-btn-primary">
+              <Link
+                href={`/cursos/${continueCourse.course.slug}?view=classroom`}
+                className="ac-btn-primary"
+                style={{ whiteSpace: 'nowrap' }}
+              >
                 Reanudar clase <ArrowRight size={15} />
-              </span>
-            </Link>
+              </Link>
+            </div>
           )}
 
           {/* PESTAÑAS PERSONALES */}
@@ -708,7 +720,7 @@ export default function CursosPage() {
                   return (
                     <Link
                       key={course.id || course.slug}
-                      href={`/cursos/${course.slug}`}
+                      href={`/cursos/${course.slug}?view=overview`}
                       className="ac-course-card"
                     >
                       {/* Portada limpia 16:9 */}
@@ -847,8 +859,8 @@ export default function CursosPage() {
                                 style={{
                                   display: 'flex',
                                   justifyContent: 'space-between',
-                                  fontSize: '0.72rem',
-                                  color: prog.completed ? '#34d399' : '#cbd5e1',
+                                  fontSize: '0.73rem',
+                                  color: prog.completed ? '#059669' : 'var(--ac-heading)',
                                   fontWeight: 600,
                                   marginBottom: '0.3rem',
                                 }}
@@ -860,7 +872,7 @@ export default function CursosPage() {
                                 style={{
                                   height: 5,
                                   borderRadius: 999,
-                                  background: 'rgba(255,255,255,0.07)',
+                                  background: 'var(--ac-border)',
                                   overflow: 'hidden',
                                 }}
                               >
@@ -868,7 +880,7 @@ export default function CursosPage() {
                                   style={{
                                     height: '100%',
                                     width: `${prog.percent}%`,
-                                    background: prog.completed ? '#10b981' : '#8b5cf6',
+                                    background: prog.completed ? '#10b981' : 'var(--ac-accent)',
                                     borderRadius: 999,
                                   }}
                                 />

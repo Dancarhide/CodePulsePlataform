@@ -422,8 +422,15 @@ export default function CourseStudentViewerPage() {
         }
       }
 
-      if (isEnrolledNow) {
+      const requestedView =
+        typeof window !== 'undefined'
+          ? new URLSearchParams(window.location.search).get('view')
+          : null;
+
+      if (isEnrolledNow && requestedView !== 'overview') {
         setViewMode('classroom');
+      } else if (requestedView === 'overview') {
+        setViewMode('overview');
       }
     } catch {
       // silencioso
