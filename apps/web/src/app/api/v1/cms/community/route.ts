@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { neonQuery, getAuthUser, isStaffUser } from '../../auth/_db';
+import { notifyUser } from '../../_notify';
 
 let communitySchemaReady = false;
 
@@ -55,9 +56,26 @@ export async function GET(request: Request) {
     const { searchParams } = new URL(request.url);
     const cursoSlug = searchParams.get('cursoSlug');
     const unidadClave = searchParams.get('unidadClave');
+    const allNotes = searchParams.get('allNotes') === 'true';
 
     if (!cursoSlug) {
       return NextResponse.json({ detail: 'cursoSlug es requerido.' }, { status: 400 });
+    }
+
+    if (allNotes) {
+      if (!authUser) {
+        return NextResponse.json({ notes: [] }, { status: 200 });
+      }
+      const { rows: allNoteRows } = await neonQuery(
+        `SELECT unidad_clave, contenido, actualizado_en
+           FROM notas_estudiante_cms
+          WHERE curso_slug = $1
+            AND LOWER(usuario_correo) = LOWER($2)
+            AND TRIM(COALESCE(contenido, '')) <> ''
+          ORDER BY actualizado_en ASC;`,
+        [cursoSlug, authUser.email]
+      );
+      return NextResponse.json({ notes: allNoteRows });
     }
 
     const { rows: reviews } = await neonQuery(
@@ -155,6 +173,37 @@ export async function POST(request: Request) {
          RETURNING *;`,
         [curso_slug, unidad_clave, authUser.email, displayName, authUser.role, text.slice(0, 2000)]
       );
+
+      // Si un instructor o admin responde desde el aula, notificar a los estudiantes de esa clase
+      if (isStaffUser(authUser)) {
+        try {
+          const { rows: studentRows } = await neonQuery(
+            `SELECT DISTINCT LOWER(usuario_correo) AS correo
+               FROM comentarios_leccion_cms
+              WHERE curso_slug = $1
+                AND unidad_clave = $2
+                AND LOWER(usuario_correo) <> LOWER($3)
+                AND COALESCE(usuario_rol, 'estudiante') NOT IN ('admin', 'instructor')
+              LIMIT 20;`,
+            [curso_slug, unidad_clave, authUser.email]
+          );
+          await Promise.all(
+            studentRows.map((s) =>
+              notifyUser({
+                toEmail: s.correo,
+                tipo: 'qa_reply',
+                titulo: `${displayName} respondió en tu clase`,
+                mensaje: text.slice(0, 240),
+                enlace: `/cursos/${curso_slug}`,
+                sendEmail: true,
+              })
+            )
+          );
+        } catch {
+          // silencioso
+        }
+      }
+
       return NextResponse.json({ success: true, comment: rows[0] });
     }
 

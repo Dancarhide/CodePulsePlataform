@@ -228,6 +228,7 @@ export interface LessonPageSettings {
   maxWidth?: 'standard' | 'wide' | 'full'; // 840px | 1120px | 100%
   sheetBg?: string;
   pattern?: 'none' | 'grid' | 'dots';
+  vistaPreviaGratuita?: boolean;
   accentBorder?: string;
   recursos?: LessonResource[];
 }

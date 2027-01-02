@@ -42,6 +42,8 @@ import {
   Share2,
   Sun,
   Moon,
+  Bookmark,
+  Download,
 } from 'lucide-react';
 import DashboardComponent from '../../DashboardComponent';
 import CmsBlockRenderer, { getVideoEmbedUrl } from '../../cms/CmsBlockRenderer';
@@ -99,6 +101,31 @@ function getInitials(name: string): string {
   return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
 }
 
+function lessonContentMatchesQuery(lesson: CmsLesson, query: string): boolean {
+  if (!query) return false;
+  const blocks = Array.isArray(lesson.contenido_bloques) ? lesson.contenido_bloques : [];
+  for (const b of blocks) {
+    const parts: string[] = [
+      b.text || '',
+      b.subtitle || '',
+      b.code || '',
+      b.question || '',
+      b.explanation || '',
+      b.challengePrompt || '',
+      b.blankSentence || '',
+      ...(b.items || []),
+      ...(b.options || []),
+      ...(b.columns || []).flatMap((c) => [c.title || '', c.content || '']),
+      ...(b.accordions || []).flatMap((a) => [a.title || '', a.content || '']),
+      ...(b.steps || []).flatMap((s) => [s.title || '', s.content || '']),
+      ...(b.timelineItems || []).flatMap((t) => [t.year || '', t.title || '', t.description || '']),
+      ...(b.tabs || []).flatMap((t) => [t.label || '', t.title || '', t.content || '', t.code || '']),
+    ];
+    if (parts.some((p) => p.toLowerCase().includes(query))) return true;
+  }
+  return false;
+}
+
 export default function CourseStudentViewerPage() {
   const params = useParams();
   const router = useRouter();
@@ -116,10 +143,16 @@ export default function CourseStudentViewerPage() {
   // Sesión y acceso
   const [userSession, setUserSession] = useState<StoredSessionUser | null>(null);
   const [enrolled, setEnrolled] = useState(false);
+  const [previewModeActive, setPreviewModeActive] = useState(false);
   const [enrolling, setEnrolling] = useState(false);
   const [enrollError, setEnrollError] = useState<string | null>(null);
   const [viewMode, setViewMode] = useState<'overview' | 'classroom'>('overview');
   const [expandedModules, setExpandedModules] = useState<Record<string, boolean>>({});
+  const [videoTimesMap, setVideoTimesMap] = useState<Record<string, number>>({});
+  const [bookmarkedUnits, setBookmarkedUnits] = useState<string[]>([]);
+  const [onlyBookmarksFilter, setOnlyBookmarksFilter] = useState(false);
+  const [exportingNotes, setExportingNotes] = useState(false);
+  const lastVideoCloudSyncRef = React.useRef<number>(0);
 
   // PIN verificado en servidor
   const [pinInput, setPinInput] = useState('');
@@ -322,6 +355,15 @@ export default function CourseStudentViewerPage() {
             setSolvedBlocksMap(enrData.enrollment.bloques_resueltos);
           }
           if (
+            enrData.enrollment.tiempos_video &&
+            typeof enrData.enrollment.tiempos_video === 'object'
+          ) {
+            setVideoTimesMap(enrData.enrollment.tiempos_video);
+          }
+          if (Array.isArray(enrData.enrollment.marcadores_unidades)) {
+            setBookmarkedUnits(enrData.enrollment.marcadores_unidades);
+          }
+          if (
             enrData.enrollment.ultima_unidad_clave &&
             flatLessons.length > 0 &&
             !restoredLastUnit
@@ -475,8 +517,19 @@ export default function CourseStudentViewerPage() {
     [isStaff, courseGov.navegacion_secuencial, flatLessons, isUnitAccredited]
   );
 
+  const isPreviewLesson = useCallback(
+    (flatIdx: number) => {
+      const ref = flatLessons[flatIdx];
+      if (!ref) return false;
+      if (ref.lesson.configuracion_pagina?.vistaPreviaGratuita) return true;
+      return flatIdx === 0 && ref.unitFormat === 'leccion';
+    },
+    [flatLessons]
+  );
+
   const isNextDisabled = useMemo(() => {
     if (currentFlatIdx >= flatLessons.length - 1) return true;
+    if (!enrolled && !isStaff && !isPreviewLesson(currentFlatIdx + 1)) return true;
     if (!activeItem || isStaff || !courseGov.navegacion_secuencial) return false;
     const nextUnit = flatLessons[currentFlatIdx + 1];
     if (nextUnit && isUnitAccredited(nextUnit.unitKey)) return false;
@@ -485,8 +538,10 @@ export default function CourseStudentViewerPage() {
   }, [
     currentFlatIdx,
     flatLessons,
+    enrolled,
     activeItem,
     isStaff,
+    isPreviewLesson,
     courseGov.navegacion_secuencial,
     isUnitAccredited,
     allActivitiesSolved,
@@ -821,6 +876,141 @@ export default function CourseStudentViewerPage() {
     }
   };
 
+  const handleToggleBookmark = useCallback(
+    (unitKey: string) => {
+      setBookmarkedUnits((prev) => {
+        const exists = prev.includes(unitKey);
+        const next = exists ? prev.filter((k) => k !== unitKey) : [...prev, unitKey];
+        if (slug && getAuthHeaders().Authorization) {
+          fetch('/api/v1/cms/enrollments', {
+            method: 'PATCH',
+            headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+            body: JSON.stringify({
+              curso_slug: slug,
+              marcadores_unidades: next,
+            }),
+          }).catch(() => {});
+        }
+        return next;
+      });
+    },
+    [slug]
+  );
+
+  const syncVideoTimeToCloud = useCallback(
+    (unitKey: string, seconds: number, force = false) => {
+      if (!slug || !unitKey) return;
+      const cleanSec = Math.floor(seconds);
+      if (cleanSec < 2) return;
+      setVideoTimesMap((prev) => ({ ...prev, [unitKey]: cleanSec }));
+      const now = Date.now();
+      if (!force && now - lastVideoCloudSyncRef.current < 12000) return;
+      lastVideoCloudSyncRef.current = now;
+      if (getAuthHeaders().Authorization) {
+        fetch('/api/v1/cms/enrollments', {
+          method: 'PATCH',
+          headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+          body: JSON.stringify({
+            curso_slug: slug,
+            tiempos_video: { [unitKey]: cleanSec },
+          }),
+        }).catch(() => {});
+      }
+    },
+    [slug]
+  );
+
+  const handleExportCourseNotes = async (mode: 'markdown' | 'print') => {
+    if (!course || !slug) return;
+    setExportingNotes(true);
+    try {
+      const res = await fetch(
+        `/api/v1/cms/community?cursoSlug=${encodeURIComponent(slug)}&allNotes=true`,
+        { cache: 'no-store', headers: getAuthHeaders() }
+      );
+      const data = res.ok ? await res.json() : { notes: [] };
+      const notesMap: Record<string, string> = {};
+      (data.notes || []).forEach((n: any) => {
+        if (n.unidad_clave && n.contenido) notesMap[n.unidad_clave] = String(n.contenido);
+      });
+      const activeUnitKey = flatLessons[currentFlatIdx]?.unitKey;
+      if (activeUnitKey && personalNote.trim()) {
+        notesMap[activeUnitKey] = personalNote.trim();
+      }
+
+      const entries = flatLessons
+        .map((f) => ({
+          modTitle: f.modTitle,
+          lessonTitle: f.lesson.titulo,
+          content: (notesMap[f.unitKey] || '').trim(),
+        }))
+        .filter((e) => e.content.length > 0);
+
+      if (entries.length === 0) {
+        triggerToast('Sin apuntes todavía', 'Guarda al menos una nota en cualquier clase para exportar.');
+        return;
+      }
+
+      if (mode === 'markdown') {
+        const mdLines = [
+          `# Apuntes — ${course.titulo}`,
+          `Fecha de exportación: ${new Date().toLocaleDateString('es-MX')}`,
+          '',
+          ...entries.flatMap((e) => [
+            `## ${e.lessonTitle}`,
+            `*${e.modTitle}*`,
+            '',
+            e.content,
+            '',
+            '---',
+            '',
+          ]),
+        ];
+        const blob = new Blob([mdLines.join('\n')], { type: 'text/markdown;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `apuntes-${course.slug || 'curso'}.md`;
+        a.click();
+        URL.revokeObjectURL(url);
+      } else {
+        const win = window.open('', '_blank', 'width=860,height=720');
+        if (!win) return;
+        const escapeHtml = (s: string) =>
+          s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        win.document.write(`
+          <!doctype html>
+          <html lang="es">
+            <head>
+              <meta charset="utf-8" />
+              <title>Apuntes — ${escapeHtml(course.titulo)}</title>
+              <style>
+                body { font-family: Georgia, serif; color: #0f172a; max-width: 740px; margin: 40px auto; padding: 0 24px; line-height: 1.7; }
+                h1 { font-family: system-ui, sans-serif; font-size: 24px; border-bottom: 2px solid #e2e8f0; padding-bottom: 12px; }
+                h2 { font-family: system-ui, sans-serif; font-size: 17px; margin: 28px 0 4px; color: #1e293b; }
+                .mod { font-family: system-ui, sans-serif; font-size: 12px; color: #64748b; text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 10px; }
+                .note { white-space: pre-wrap; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 14px 16px; font-size: 14px; }
+              </style>
+            </head>
+            <body>
+              <h1>Apuntes: ${escapeHtml(course.titulo)}</h1>
+              ${entries
+                .map(
+                  (e) =>
+                    `<h2>${escapeHtml(e.lessonTitle)}</h2><div class="mod">${escapeHtml(e.modTitle)}</div><div class="note">${escapeHtml(e.content)}</div>`
+                )
+                .join('')}
+              <script>window.onload = () => window.print();</script>
+            </body>
+          </html>
+        `);
+        win.document.close();
+      }
+    } finally {
+      setExportingNotes(false);
+    }
+  };
+
   const isBlockedByState =
     !isStaff &&
     ['borrador', 'pausado', 'proximamente', 'archivado'].includes(courseGov.estado_curso);
@@ -985,7 +1175,7 @@ export default function CourseStudentViewerPage() {
   // =========================================================
   // RENDER: FICHA DEL CURSO (LANDING TIPO COURSERA / UDEMY / PLATZI)
   // =========================================================
-  if (viewMode === 'overview' || (!enrolled && !isStaff)) {
+  if (viewMode === 'overview' || (!enrolled && !isStaff && !previewModeActive)) {
     return (
       <DashboardComponent allowPublic lightNavbar={academyTheme === 'light'}>
         <div className="ac-page-bg" data-academy-theme={academyTheme}>
@@ -1368,7 +1558,7 @@ export default function CourseStudentViewerPage() {
                             padding: '1rem 1.25rem',
                             background: 'transparent',
                             border: 'none',
-                            color: '#ffffff',
+                            color: 'var(--ac-heading)',
                             display: 'flex',
                             justifyContent: 'space-between',
                             alignItems: 'center',
@@ -1378,23 +1568,25 @@ export default function CourseStudentViewerPage() {
                           }}
                         >
                           <div style={{ display: 'flex', alignItems: 'center', gap: '0.7rem' }}>
-                            {open ? <ChevronUp size={16} color="#94a3b8" /> : <ChevronDown size={16} color="#94a3b8" />}
+                            {open ? <ChevronUp size={16} color="var(--ac-muted)" /> : <ChevronDown size={16} color="var(--ac-muted)" />}
                             <div>
-                              <div style={{ fontSize: '0.7rem', color: '#a78bfa', fontWeight: 700, textTransform: 'uppercase' }}>
+                              <div style={{ fontSize: '0.7rem', color: 'var(--ac-accent)', fontWeight: 700, textTransform: 'uppercase' }}>
                                 Módulo {mIdx + 1}
                               </div>
-                              <div style={{ fontWeight: 600, fontSize: '0.96rem' }}>{mod.titulo}</div>
+                              <div style={{ fontWeight: 600, fontSize: '0.96rem', color: 'var(--ac-heading)' }}>{mod.titulo}</div>
                             </div>
                           </div>
-                          <span style={{ fontSize: '0.78rem', color: '#94a3b8', whiteSpace: 'nowrap' }}>
+                          <span style={{ fontSize: '0.78rem', color: 'var(--ac-muted)', whiteSpace: 'nowrap' }}>
                             {mod.lecciones.length} clases · {modMins} min
                           </span>
                         </button>
 
                         {open && (
                           <div style={{ borderTop: '1px solid var(--ac-border)', padding: '0.5rem 1.25rem 0.85rem' }}>
-                            {mod.lecciones.map((lec) => {
+                            {mod.lecciones.map((lec, lIdx) => {
                               const fmt = lec.formato_unidad || (lec.tipo === 'examen' ? 'examen' : 'leccion');
+                              const fIdx = flatLessons.findIndex((f) => f.modIdx === mIdx && f.lecIdx === lIdx);
+                              const canPreview = fIdx >= 0 && isPreviewLesson(fIdx);
                               return (
                                 <div
                                   key={lec.id}
@@ -1405,25 +1597,51 @@ export default function CourseStudentViewerPage() {
                                     alignItems: 'center',
                                     gap: '0.75rem',
                                     fontSize: '0.86rem',
-                                    color: '#cbd5e1',
-                                    borderBottom: '1px solid rgba(255,255,255,0.04)',
+                                    color: 'var(--ac-prose)',
+                                    borderBottom: '1px solid var(--ac-border)',
                                   }}
                                 >
                                   <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.55rem' }}>
                                     {fmt === 'laboratorio' ? (
-                                      <FlaskConical size={14} color="#38bdf8" />
+                                      <FlaskConical size={14} color="#0284c7" />
                                     ) : fmt === 'examen' ? (
-                                      <FileQuestion size={14} color="#c084fc" />
+                                      <FileQuestion size={14} color="var(--ac-accent)" />
                                     ) : lec.tipo === 'video' ? (
-                                      <Video size={14} color="#a78bfa" />
+                                      <Video size={14} color="var(--ac-accent)" />
                                     ) : (
-                                      <FileText size={14} color="#94a3b8" />
+                                      <FileText size={14} color="var(--ac-muted)" />
                                     )}
                                     {lec.titulo}
                                   </span>
-                                  <span style={{ fontSize: '0.76rem', color: '#64748b', whiteSpace: 'nowrap' }}>
-                                    {lec.duracion_estimada_minutos || 10} min
-                                  </span>
+                                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', flexShrink: 0 }}>
+                                    {canPreview && (
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setPreviewModeActive(true);
+                                          setCurrentFlatIdx(fIdx);
+                                          setViewMode('classroom');
+                                          setPlayerTab('notes_content');
+                                          window.scrollTo({ top: 0, behavior: 'smooth' });
+                                        }}
+                                        style={{
+                                          padding: '0.2rem 0.6rem',
+                                          borderRadius: '999px',
+                                          border: '1px solid var(--ac-accent)',
+                                          background: 'var(--ac-accent-soft)',
+                                          color: 'var(--ac-accent)',
+                                          fontSize: '0.72rem',
+                                          fontWeight: 700,
+                                          cursor: 'pointer',
+                                        }}
+                                      >
+                                        Vista previa gratis
+                                      </button>
+                                    )}
+                                    <span style={{ fontSize: '0.76rem', color: 'var(--ac-muted)', whiteSpace: 'nowrap' }}>
+                                      {lec.duracion_estimada_minutos || 10} min
+                                    </span>
+                                  </div>
                                 </div>
                               );
                             })}
@@ -1853,19 +2071,29 @@ export default function CourseStudentViewerPage() {
                           src={heroVideoInfo.src}
                           controls
                           onLoadedMetadata={(e) => {
-                            if (!videoPosKey) return;
-                            const saved = Number(localStorage.getItem(videoPosKey) || 0);
+                            const cloudSaved = activeItem ? Number(videoTimesMap[activeItem.unitKey] || 0) : 0;
+                            const localSaved = videoPosKey ? Number(localStorage.getItem(videoPosKey) || 0) : 0;
+                            const saved = Math.max(cloudSaved, localSaved);
                             if (saved > 2 && saved < e.currentTarget.duration - 2) {
                               e.currentTarget.currentTime = saved;
                             }
                           }}
                           onTimeUpdate={(e) => {
-                            if (!videoPosKey) return;
-                            if (Math.floor(e.currentTarget.currentTime) % 3 === 0) {
-                              localStorage.setItem(
-                                videoPosKey,
-                                String(Math.floor(e.currentTarget.currentTime))
-                              );
+                            const secs = Math.floor(e.currentTarget.currentTime);
+                            if (videoPosKey && secs % 3 === 0) {
+                              localStorage.setItem(videoPosKey, String(secs));
+                            }
+                            if (activeItem && secs > 2) {
+                              syncVideoTimeToCloud(activeItem.unitKey, secs, false);
+                            }
+                          }}
+                          onPause={(e) => {
+                            const secs = Math.floor(e.currentTarget.currentTime);
+                            if (videoPosKey && secs > 2) {
+                              localStorage.setItem(videoPosKey, String(secs));
+                            }
+                            if (activeItem && secs > 2) {
+                              syncVideoTimeToCloud(activeItem.unitKey, secs, true);
                             }
                           }}
                           style={{
@@ -1885,6 +2113,42 @@ export default function CourseStudentViewerPage() {
 
               {/* CONTENIDO DE LA CLASE + PESTAÑAS */}
               <div className="ac-player-content-wrap">
+                {/* Banner de Clase de Muestra Gratuita para visitantes no inscritos */}
+                {!enrolled && !isStaff && previewModeActive && (
+                  <div
+                    style={{
+                      marginBottom: '1.25rem',
+                      padding: '0.9rem 1.15rem',
+                      borderRadius: '12px',
+                      background: 'var(--ac-accent-soft)',
+                      border: '1px solid var(--ac-border-strong)',
+                      display: 'flex',
+                      flexWrap: 'wrap',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: '0.75rem',
+                    }}
+                  >
+                    <div style={{ fontSize: '0.84rem', color: 'var(--ac-heading)' }}>
+                      <strong>Clase de muestra gratuita.</strong> Inscríbete gratis para desbloquear
+                      todas las lecciones, guardar tu avance y obtener tu certificado.
+                    </div>
+                    <button
+                      type="button"
+                      disabled={enrolling}
+                      onClick={handleEnroll}
+                      className="ac-btn-primary"
+                      style={{ padding: '0.48rem 0.95rem', fontSize: '0.78rem' }}
+                    >
+                      {enrolling
+                        ? 'Inscribiendo...'
+                        : userSession
+                          ? 'Inscribirme gratis ahora'
+                          : 'Iniciar sesión para inscribirme'}
+                    </button>
+                  </div>
+                )}
+
                 {/* Cabecera limpia de la unidad */}
                 <div
                   style={{
@@ -1925,6 +2189,28 @@ export default function CourseStudentViewerPage() {
                   </div>
 
                   <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexWrap: 'wrap' }}>
+                    {(enrolled || isStaff) && (
+                      <button
+                        type="button"
+                        onClick={() => handleToggleBookmark(activeItem.unitKey)}
+                        className="ac-btn-ghost"
+                        style={{
+                          padding: '0.46rem 0.78rem',
+                          fontSize: '0.76rem',
+                          ...(bookmarkedUnits.includes(activeItem.unitKey)
+                            ? { borderColor: 'var(--ac-accent)', color: 'var(--ac-accent)', background: 'var(--ac-accent-soft)' }
+                            : {}),
+                        }}
+                        title="Guardar clase como favorita para repasar"
+                      >
+                        <Bookmark
+                          size={14}
+                          fill={bookmarkedUnits.includes(activeItem.unitKey) ? 'currentColor' : 'none'}
+                        />
+                        {bookmarkedUnits.includes(activeItem.unitKey) ? 'Guardada' : 'Guardar'}
+                      </button>
+                    )}
+
                     <span
                       style={{
                         padding: '0.32rem 0.65rem',
@@ -1939,7 +2225,7 @@ export default function CourseStudentViewerPage() {
                       {activeItem.pesoPuntos} pts
                     </span>
 
-                    {activeItem.unitFormat === 'leccion' && (
+                    {(enrolled || isStaff) && activeItem.unitFormat === 'leccion' && (
                       <button
                         type="button"
                         disabled={!allActivitiesSolved && !isUnitAccredited(activeItem.unitKey)}
@@ -2283,9 +2569,39 @@ export default function CourseStudentViewerPage() {
                 {/* TAB 3: MIS NOTAS PERSONALES */}
                 {playerTab === 'personal_notes' && (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '0.8rem' }}>
-                    <p style={{ margin: 0, fontSize: '0.84rem', color: '#94a3b8' }}>
-                      Apuntes privados para <strong>{activeItem.lesson.titulo}</strong> (solo visibles para ti).
-                    </p>
+                    <div
+                      style={{
+                        display: 'flex',
+                        flexWrap: 'wrap',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        gap: '0.6rem',
+                      }}
+                    >
+                      <p style={{ margin: 0, fontSize: '0.84rem', color: 'var(--ac-muted)' }}>
+                        Apuntes privados para <strong>{activeItem.lesson.titulo}</strong> (solo visibles para ti).
+                      </p>
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.45rem' }}>
+                        <button
+                          type="button"
+                          disabled={exportingNotes}
+                          onClick={() => handleExportCourseNotes('markdown')}
+                          className="ac-btn-ghost"
+                          style={{ padding: '0.38rem 0.72rem', fontSize: '0.75rem' }}
+                        >
+                          <Download size={13} /> Exportar curso (.md)
+                        </button>
+                        <button
+                          type="button"
+                          disabled={exportingNotes}
+                          onClick={() => handleExportCourseNotes('print')}
+                          className="ac-btn-ghost"
+                          style={{ padding: '0.38rem 0.72rem', fontSize: '0.75rem' }}
+                        >
+                          <FileText size={13} /> Imprimir / PDF
+                        </button>
+                      </div>
+                    </div>
                     <textarea
                       rows={7}
                       value={personalNote}
@@ -2295,8 +2611,8 @@ export default function CourseStudentViewerPage() {
                       style={{ padding: '1rem', lineHeight: 1.65 }}
                     />
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                      <span style={{ fontSize: '0.82rem', color: '#34d399' }}>
-                        {noteSavedMsg ? '✔ Nota guardada' : ''}
+                      <span style={{ fontSize: '0.82rem', color: '#059669', fontWeight: 600 }}>
+                        {noteSavedMsg ? '✔ Nota guardada en tu cuenta' : ''}
                       </span>
                       <button
                         type="button"
@@ -2544,39 +2860,88 @@ export default function CourseStudentViewerPage() {
             </button>
           </div>
 
-          {/* Buscador rápido dentro del temario */}
-          <div style={{ padding: '0.65rem 0.85rem 0.2rem' }}>
+          {/* Buscador profundo en clases y contenido + filtro de marcadores */}
+          <div style={{ padding: '0.65rem 0.85rem 0.35rem', display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
             <div style={{ position: 'relative' }}>
               <Search
                 size={14}
-                color="#64748b"
+                color="var(--ac-muted)"
                 style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)' }}
               />
               <input
                 type="text"
                 value={syllabusSearch}
                 onChange={(e) => setSyllabusSearch(e.target.value)}
-                placeholder="Buscar clase en el temario..."
+                placeholder="Buscar en títulos y contenido..."
                 className="ac-search-input"
                 style={{ padding: '0.48rem 0.75rem 0.48rem 2rem', fontSize: '0.78rem' }}
               />
             </div>
+
+            {(enrolled || isStaff) && (
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.4rem' }}>
+                <button
+                  type="button"
+                  onClick={() => setOnlyBookmarksFilter((v) => !v)}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '0.32rem',
+                    padding: '0.26rem 0.62rem',
+                    borderRadius: '999px',
+                    border: `1px solid ${onlyBookmarksFilter ? 'var(--ac-accent)' : 'var(--ac-border)'}`,
+                    background: onlyBookmarksFilter ? 'var(--ac-accent-soft)' : 'transparent',
+                    color: onlyBookmarksFilter ? 'var(--ac-accent)' : 'var(--ac-muted)',
+                    fontSize: '0.71rem',
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                  }}
+                >
+                  <Bookmark size={12} fill={onlyBookmarksFilter ? 'currentColor' : 'none'} />
+                  Solo guardadas ({bookmarkedUnits.length})
+                </button>
+                {(syllabusSearch || onlyBookmarksFilter) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSyllabusSearch('');
+                      setOnlyBookmarksFilter(false);
+                    }}
+                    style={{
+                      background: 'none',
+                      border: 'none',
+                      color: 'var(--ac-accent)',
+                      fontSize: '0.71rem',
+                      fontWeight: 600,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    Limpiar
+                  </button>
+                )}
+              </div>
+            )}
           </div>
 
           <div className="ac-player-sidebar-scroll">
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.55rem' }}>
               {course.modulos.map((mod, mIdx) => {
                 const q = syllabusSearch.trim().toLowerCase();
-                const filteredLecs = q
-                  ? mod.lecciones.filter(
-                      (l) =>
-                        l.titulo.toLowerCase().includes(q) ||
-                        mod.titulo.toLowerCase().includes(q)
-                    )
-                  : mod.lecciones;
-                if (q && filteredLecs.length === 0) return null;
+                const filteredLecs = mod.lecciones.filter((l, lIdx) => {
+                  const fRef = flatLessons.find((f) => f.modIdx === mIdx && f.lecIdx === lIdx);
+                  if (onlyBookmarksFilter && (!fRef || !bookmarkedUnits.includes(fRef.unitKey))) {
+                    return false;
+                  }
+                  if (!q) return true;
+                  return (
+                    l.titulo.toLowerCase().includes(q) ||
+                    mod.titulo.toLowerCase().includes(q) ||
+                    lessonContentMatchesQuery(l, q)
+                  );
+                });
+                if ((q || onlyBookmarksFilter) && filteredLecs.length === 0) return null;
 
-                const modOpen = q ? true : Boolean(sidebarOpenModules[mod.id]);
+                const modOpen = q || onlyBookmarksFilter ? true : Boolean(sidebarOpenModules[mod.id]);
                 const modUnits = flatLessons.filter((f) => f.modIdx === mIdx);
                 const modDone = modUnits.filter((u) => isUnitAccredited(u.unitKey)).length;
                 const modPct = modUnits.length > 0 ? Math.round((modDone / modUnits.length) * 100) : 0;
@@ -2665,14 +3030,26 @@ export default function CourseStudentViewerPage() {
                           const rec = recordsByKey[flatRef.unitKey];
                           const isDone = isUnitAccredited(flatRef.unitKey);
                           const isPending = rec?.estado === 'pendiente_revision';
-                          const isSeqLocked = isUnitSeqLocked(fIdx);
+                          const isPreviewLocked = !enrolled && !isStaff && !isPreviewLesson(fIdx);
+                          const isSeqLocked = isPreviewLocked || isUnitSeqLocked(fIdx);
+                          const isBookmarked = bookmarkedUnits.includes(flatRef.unitKey);
+                          const matchedInBody =
+                            Boolean(q) &&
+                            !lec.titulo.toLowerCase().includes(q) &&
+                            lessonContentMatchesQuery(lec, q);
 
                           return (
                             <button
                               key={lec.id}
                               type="button"
-                              disabled={isSeqLocked}
+                              disabled={!isPreviewLocked && isSeqLocked}
                               onClick={() => {
+                                if (isPreviewLocked) {
+                                  setViewMode('overview');
+                                  setPreviewModeActive(false);
+                                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                                  return;
+                                }
                                 if (isSeqLocked) return;
                                 setCurrentFlatIdx(fIdx);
                                 setPlayerTab('notes_content');
@@ -2680,6 +3057,11 @@ export default function CourseStudentViewerPage() {
                                 window.scrollTo({ top: 0, behavior: 'smooth' });
                               }}
                               className={`ac-syllabus-item ${isCurrent ? 'active' : ''}`}
+                              title={
+                                isPreviewLocked
+                                  ? 'Inscríbete gratis para desbloquear esta clase'
+                                  : undefined
+                              }
                             >
                               <span
                                 style={{
@@ -2694,17 +3076,17 @@ export default function CourseStudentViewerPage() {
                                 {isDone ? (
                                   <CheckCircle2 size={15} color="#10b981" style={{ flexShrink: 0 }} />
                                 ) : isSeqLocked ? (
-                                  <Lock size={14} color="#475569" style={{ flexShrink: 0 }} />
+                                  <Lock size={14} color="var(--ac-muted)" style={{ flexShrink: 0 }} />
                                 ) : isPending ? (
                                   <Clock size={14} color="#f59e0b" style={{ flexShrink: 0 }} />
                                 ) : flatRef.unitFormat === 'laboratorio' ? (
-                                  <FlaskConical size={14} color="#38bdf8" style={{ flexShrink: 0 }} />
+                                  <FlaskConical size={14} color="#0284c7" style={{ flexShrink: 0 }} />
                                 ) : flatRef.unitFormat === 'examen' ? (
-                                  <FileQuestion size={14} color="#c084fc" style={{ flexShrink: 0 }} />
+                                  <FileQuestion size={14} color="var(--ac-accent)" style={{ flexShrink: 0 }} />
                                 ) : lec.tipo === 'video' ? (
-                                  <Play size={13} color={isCurrent ? '#a78bfa' : '#64748b'} style={{ flexShrink: 0 }} />
+                                  <Play size={13} color={isCurrent ? 'var(--ac-accent)' : 'var(--ac-muted)'} style={{ flexShrink: 0 }} />
                                 ) : (
-                                  <Circle size={13} color="#475569" style={{ flexShrink: 0 }} />
+                                  <Circle size={13} color="var(--ac-muted)" style={{ flexShrink: 0 }} />
                                 )}
                                 <span
                                   style={{
@@ -2714,9 +3096,15 @@ export default function CourseStudentViewerPage() {
                                   }}
                                 >
                                   {lec.titulo}
+                                  {matchedInBody && (
+                                    <span style={{ display: 'block', fontSize: '0.67rem', color: 'var(--ac-accent)', fontWeight: 600 }}>
+                                      Coincidencia en contenido
+                                    </span>
+                                  )}
                                 </span>
                               </span>
-                              <span style={{ fontSize: '0.7rem', color: '#64748b', flexShrink: 0 }}>
+                              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem', fontSize: '0.7rem', color: 'var(--ac-muted)', flexShrink: 0 }}>
+                                {isBookmarked && <Bookmark size={11} color="var(--ac-accent)" fill="var(--ac-accent)" />}
                                 {lec.duracion_estimada_minutos || 10}m
                               </span>
                             </button>

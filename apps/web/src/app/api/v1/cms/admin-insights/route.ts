@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { neonQuery, getAuthUser, isStaffUser } from '../../auth/_db';
+import { notifyUser } from '../../_notify';
 
 export async function GET(request: Request) {
   try {
@@ -101,6 +102,34 @@ export async function POST(request: Request) {
        RETURNING *;`,
       [cursoSlug, unidadClave, authUser!.email, staffName, authUser!.role || 'instructor', contenido.slice(0, 2000)]
     );
+
+    // Notificar a los estudiantes que preguntaron en esa clase
+    try {
+      const { rows: studentRows } = await neonQuery(
+        `SELECT DISTINCT LOWER(usuario_correo) AS correo
+           FROM comentarios_leccion_cms
+          WHERE curso_slug = $1
+            AND unidad_clave = $2
+            AND LOWER(usuario_correo) <> LOWER($3)
+            AND COALESCE(usuario_rol, 'estudiante') NOT IN ('admin', 'instructor')
+          LIMIT 20;`,
+        [cursoSlug, unidadClave, authUser!.email]
+      );
+      await Promise.all(
+        studentRows.map((s) =>
+          notifyUser({
+            toEmail: s.correo,
+            tipo: 'qa_reply',
+            titulo: `${staffName} respondió en tu clase`,
+            mensaje: contenido.slice(0, 240),
+            enlace: `/cursos/${cursoSlug}`,
+            sendEmail: true,
+          })
+        )
+      );
+    } catch {
+      // silencioso
+    }
 
     return NextResponse.json({ success: true, reply: rows[0] });
   } catch (error: any) {

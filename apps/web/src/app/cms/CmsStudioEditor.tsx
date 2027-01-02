@@ -293,6 +293,7 @@ export default function CmsStudioEditor({
       setFuture([]);
       return next;
     });
+    setIsDirty(true);
   }, []);
 
   const handleUndo = useCallback(() => {
@@ -347,8 +348,11 @@ export default function CmsStudioEditor({
   const [draggedBlockIdx, setDraggedBlockIdx] = useState<number | null>(null);
   const [previewMode, setPreviewMode] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [isDirty, setIsDirty] = useState(false);
+  const [lastSavedAt, setLastSavedAt] = useState<string | null>(null);
   const [saveMessage, setSaveMessage] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [slugTouched, setSlugTouched] = useState(Boolean(initialCourse.id));
+  const autosaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const blockImageInputRef = useRef<HTMLInputElement | null>(null);
   const coverImageInputRef = useRef<HTMLInputElement | null>(null);
@@ -729,71 +733,103 @@ export default function CmsStudioEditor({
     });
   };
 
-  const handleSaveCourse = async (overridePublished?: boolean) => {
-    const finalTitle = course.titulo.trim() || 'Curso Sin Título';
-    const finalSlug = slugifyText(course.slug || finalTitle) || `curso-${Date.now()}`;
-    const currentGov = resolveCourseGovernance(course);
-    const finalEstado: CourseStatus =
-      typeof overridePublished === 'boolean'
-        ? overridePublished
-          ? 'publicado'
-          : 'borrador'
-        : currentGov.estado_curso;
-    const finalPublished = finalEstado === 'publicado';
-    const finalConfig: CourseGovernanceConfig = {
-      ...(course.configuracion_curso || {}),
-      ...currentGov,
-      estado_curso: finalEstado,
-    };
+  const handleSaveCourse = useCallback(
+    async (overridePublished?: boolean, silent = false) => {
+      const finalTitle = course.titulo.trim() || 'Curso Sin Título';
+      const finalSlug = slugifyText(course.slug || finalTitle) || `curso-${Date.now()}`;
+      const currentGov = resolveCourseGovernance(course);
+      const finalEstado: CourseStatus =
+        typeof overridePublished === 'boolean'
+          ? overridePublished
+            ? 'publicado'
+            : 'borrador'
+          : currentGov.estado_curso;
+      const finalPublished = finalEstado === 'publicado';
+      const finalConfig: CourseGovernanceConfig = {
+        ...(course.configuracion_curso || {}),
+        ...currentGov,
+        estado_curso: finalEstado,
+      };
 
-    setSaving(true);
-    setSaveMessage(null);
-    try {
-      const res = await fetch('/api/v1/cms/courses', {
-        method: 'POST',
-        headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
-        body: JSON.stringify({
-          ...course,
+      setSaving(true);
+      if (!silent) setSaveMessage(null);
+      try {
+        const res = await fetch('/api/v1/cms/courses', {
+          method: 'POST',
+          headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+          body: JSON.stringify({
+            ...course,
+            titulo: finalTitle,
+            slug: finalSlug,
+            publicado: finalPublished,
+            configuracion_curso: finalConfig,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          throw new Error(data.detail || 'No se pudo guardar el curso.');
+        }
+        setCourse((prev) => ({
+          ...prev,
+          id: data.id || prev.id,
           titulo: finalTitle,
           slug: finalSlug,
           publicado: finalPublished,
           configuracion_curso: finalConfig,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.detail || 'No se pudo guardar el curso.');
+        }));
+        setIsDirty(false);
+        setLastSavedAt(
+          new Date().toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' })
+        );
+        if (!silent) {
+          const statusLabel =
+            finalEstado === 'publicado'
+              ? '¡Publicado y activo en Catálogo!'
+              : finalEstado === 'pausado'
+                ? 'Guardado (Curso Apagado / En Pausa)'
+                : finalEstado === 'proximamente'
+                  ? 'Guardado como Próximamente'
+                  : finalEstado === 'archivado'
+                    ? 'Guardado en Archivo'
+                    : 'Borrador guardado';
+          setSaveMessage({
+            type: 'ok',
+            text: statusLabel,
+          });
+          setTimeout(() => setSaveMessage(null), 3500);
+        }
+        onSaved(data.id);
+      } catch (err: any) {
+        setSaveMessage({ type: 'err', text: err.message || 'Error al guardar' });
+      } finally {
+        setSaving(false);
       }
-      setCourse((prev) => ({
-        ...prev,
-        id: data.id || prev.id,
-        titulo: finalTitle,
-        slug: finalSlug,
-        publicado: finalPublished,
-        configuracion_curso: finalConfig,
-      }));
-      const statusLabel =
-        finalEstado === 'publicado'
-          ? '¡Publicado y activo en Catálogo!'
-          : finalEstado === 'pausado'
-          ? 'Guardado (Curso Apagado / En Pausa)'
-          : finalEstado === 'proximamente'
-          ? 'Guardado como Próximamente'
-          : finalEstado === 'archivado'
-          ? 'Guardado en Archivo'
-          : 'Borrador guardado en Neon DB';
-      setSaveMessage({
-        type: 'ok',
-        text: statusLabel,
-      });
-      onSaved(data.id);
-      setTimeout(() => setSaveMessage(null), 3500);
-    } catch (err: any) {
-      setSaveMessage({ type: 'err', text: err.message || 'Error al guardar' });
-    } finally {
-      setSaving(false);
-    }
-  };
+    },
+    [course, onSaved]
+  );
+
+  // Autoguardado silencioso tras 6 segundos de inactividad (solo en cursos ya creados)
+  useEffect(() => {
+    if (!isDirty || saving || !course.id) return;
+    if (autosaveTimerRef.current) clearTimeout(autosaveTimerRef.current);
+    autosaveTimerRef.current = setTimeout(() => {
+      handleSaveCourse(undefined, true);
+    }, 6000);
+    return () => {
+      if (autosaveTimerRef.current) clearTimeout(autosaveTimerRef.current);
+    };
+  }, [isDirty, saving, course, handleSaveCourse]);
+
+  // Advertencia al cerrar pestaña si hay cambios sin guardar
+  useEffect(() => {
+    if (!isDirty) return;
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', onBeforeUnload);
+    return () => window.removeEventListener('beforeunload', onBeforeUnload);
+  }, [isDirty]);
 
   const handleCanvasDrop = async (e: React.DragEvent) => {
     e.preventDefault();
@@ -891,7 +927,19 @@ export default function CmsStudioEditor({
       {/* BARRA SUPERIOR PRO STUDIO */}
       <div className="cms-topbar">
         <div className="cms-topbar-left">
-          <button type="button" onClick={onBack} className="cms-back-btn">
+          <button
+            type="button"
+            onClick={() => {
+              if (
+                isDirty &&
+                !window.confirm('Tienes cambios sin guardar. ¿Seguro que deseas salir del Studio?')
+              ) {
+                return;
+              }
+              onBack();
+            }}
+            className="cms-back-btn"
+          >
             <ArrowLeft size={15} /> Cursos
           </button>
 
@@ -933,6 +981,23 @@ export default function CmsStudioEditor({
               <Redo2 size={14} />
             </button>
           </div>
+
+          {!saveMessage && (isDirty || lastSavedAt) && (
+            <span
+              style={{
+                fontSize: '0.73rem',
+                fontWeight: 600,
+                color: isDirty ? '#d97706' : 'var(--ac-muted)',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              {saving
+                ? 'Guardando...'
+                : isDirty
+                  ? '● Cambios sin guardar'
+                  : `Guardado ${lastSavedAt}`}
+            </span>
+          )}
 
           {saveMessage && (
             <span
@@ -2371,11 +2436,34 @@ export default function CmsStudioEditor({
                   </div>
 
                   <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updateActiveLesson((l) => ({
+                          ...l,
+                          configuracion_pagina: {
+                            ...(l.configuracion_pagina || {}),
+                            vistaPreviaGratuita: !l.configuracion_pagina?.vistaPreviaGratuita,
+                          },
+                        }))
+                      }
+                      className={`cms-pill-toggle ${
+                        activeLesson.configuracion_pagina?.vistaPreviaGratuita ? 'active' : ''
+                      }`}
+                      style={{ padding: '0.32rem 0.65rem', fontSize: '0.74rem' }}
+                      title="Permite que cualquier visitante vea esta clase gratis sin inscribirse"
+                    >
+                      <Globe size={13} />
+                      {activeLesson.configuracion_pagina?.vistaPreviaGratuita
+                        ? 'Vista previa pública'
+                        : 'Hacer vista previa gratis'}
+                    </button>
+
                     <div
                       style={{ display: 'flex', alignItems: 'center', gap: '0.25rem' }}
                       title="Peso en puntos de esta lección en el progreso general del curso"
                     >
-                      <span style={{ fontSize: '0.72rem', color: '#c084fc', fontWeight: 700 }}>
+                      <span style={{ fontSize: '0.72rem', color: 'var(--ac-muted)', fontWeight: 700 }}>
                         Peso:
                       </span>
                       <input

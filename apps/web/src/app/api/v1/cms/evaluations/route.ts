@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { neonQuery, getAuthUser, isStaffUser } from '../../auth/_db';
+import { notifyUser } from '../../_notify';
 
 let evalTableReady = false;
 
@@ -523,6 +524,22 @@ export async function PATCH(request: Request) {
       current.usuario_correo,
       current.usuario_nombre || 'Estudiante'
     );
+
+    await notifyUser({
+      toEmail: current.usuario_correo,
+      tipo: 'lab_graded',
+      titulo:
+        estado === 'aprobado'
+          ? `Actividad aprobada: ${current.unidad_titulo} (${califNum}%)`
+          : `Revisión con ajustes: ${current.unidad_titulo}`,
+      mensaje: retroalimentacion
+        ? `Retroalimentación del instructor: ${retroalimentacion}`
+        : estado === 'aprobado'
+          ? `Tu entrega fue aprobada con ${califNum}% (+${peso} XP).`
+          : 'El instructor solicitó ajustes en tu entrega. Revisa el aula para volver a enviarla.',
+      enlace: `/cursos/${current.curso_slug}`,
+      sendEmail: true,
+    });
 
     return NextResponse.json({ success: true, record: updated[0] });
   } catch (error: any) {

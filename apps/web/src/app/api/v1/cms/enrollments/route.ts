@@ -17,12 +17,20 @@ async function ensureEnrollmentSchema() {
         completado BOOLEAN DEFAULT FALSE,
         ultima_unidad_clave VARCHAR(120),
         bloques_resueltos JSONB DEFAULT '{}'::jsonb,
+        tiempos_video JSONB DEFAULT '{}'::jsonb,
+        marcadores_unidades JSONB DEFAULT '[]'::jsonb,
         fecha_inicio TIMESTAMPTZ DEFAULT NOW(),
         fecha_completado TIMESTAMPTZ,
         actualizado_en TIMESTAMPTZ DEFAULT NOW(),
         UNIQUE(curso_slug, usuario_correo)
       );
     `);
+    await neonQuery(
+      `ALTER TABLE inscripciones_curso_cms ADD COLUMN IF NOT EXISTS tiempos_video JSONB DEFAULT '{}'::jsonb;`
+    ).catch(() => {});
+    await neonQuery(
+      `ALTER TABLE inscripciones_curso_cms ADD COLUMN IF NOT EXISTS marcadores_unidades JSONB DEFAULT '[]'::jsonb;`
+    ).catch(() => {});
     enrollmentSchemaReady = true;
   } catch (err) {
     console.warn('Enrollment schema init warning:', err);
@@ -40,6 +48,19 @@ function parseObj(val: any): Record<string, any> {
     }
   }
   return {};
+}
+
+function parseArr(val: any): string[] {
+  if (Array.isArray(val)) return val.map(String);
+  if (typeof val === 'string') {
+    try {
+      const parsed = JSON.parse(val);
+      return Array.isArray(parsed) ? parsed.map(String) : [];
+    } catch {
+      return [];
+    }
+  }
+  return [];
 }
 
 export async function GET(request: Request) {
@@ -69,6 +90,8 @@ export async function GET(request: Request) {
         enrollment: {
           ...row,
           bloques_resueltos: parseObj(row.bloques_resueltos),
+          tiempos_video: parseObj(row.tiempos_video),
+          marcadores_unidades: parseArr(row.marcadores_unidades),
         },
       });
     }
@@ -244,6 +267,17 @@ export async function PATCH(request: Request) {
         ? { ...prevBloques, ...body.bloques_resueltos }
         : prevBloques;
 
+    const prevTiempos = existing.length > 0 ? parseObj(existing[0].tiempos_video) : {};
+    const mergedTiempos =
+      body.tiempos_video && typeof body.tiempos_video === 'object'
+        ? { ...prevTiempos, ...body.tiempos_video }
+        : prevTiempos;
+
+    const prevMarcadores = existing.length > 0 ? parseArr(existing[0].marcadores_unidades) : [];
+    const nextMarcadores = Array.isArray(body.marcadores_unidades)
+      ? Array.from(new Set(body.marcadores_unidades.map(String))).slice(0, 200)
+      : prevMarcadores;
+
     const nextUnit =
       typeof body.ultima_unidad_clave === 'string' && body.ultima_unidad_clave.trim()
         ? body.ultima_unidad_clave.trim()
@@ -251,16 +285,26 @@ export async function PATCH(request: Request) {
 
     if (existing.length === 0) {
       const { rows: inserted } = await neonQuery(
-        `INSERT INTO inscripciones_curso_cms (curso_slug, usuario_correo, usuario_nombre, ultima_unidad_clave, bloques_resueltos)
-         VALUES ($1, LOWER($2), $3, $4, $5::jsonb)
+        `INSERT INTO inscripciones_curso_cms (curso_slug, usuario_correo, usuario_nombre, ultima_unidad_clave, bloques_resueltos, tiempos_video, marcadores_unidades)
+         VALUES ($1, LOWER($2), $3, $4, $5::jsonb, $6::jsonb, $7::jsonb)
          RETURNING *;`,
-        [cursoSlug, authUser.email, authUser.username || 'Estudiante', nextUnit, JSON.stringify(mergedBloques)]
+        [
+          cursoSlug,
+          authUser.email,
+          authUser.username || 'Estudiante',
+          nextUnit,
+          JSON.stringify(mergedBloques),
+          JSON.stringify(mergedTiempos),
+          JSON.stringify(nextMarcadores),
+        ]
       );
       return NextResponse.json({
         success: true,
         enrollment: {
           ...inserted[0],
           bloques_resueltos: parseObj(inserted[0].bloques_resueltos),
+          tiempos_video: parseObj(inserted[0].tiempos_video),
+          marcadores_unidades: parseArr(inserted[0].marcadores_unidades),
         },
       });
     }
@@ -269,10 +313,19 @@ export async function PATCH(request: Request) {
       `UPDATE inscripciones_curso_cms
           SET ultima_unidad_clave = $1,
               bloques_resueltos = $2::jsonb,
+              tiempos_video = $3::jsonb,
+              marcadores_unidades = $4::jsonb,
               actualizado_en = NOW()
-        WHERE curso_slug = $3 AND LOWER(usuario_correo) = LOWER($4)
+        WHERE curso_slug = $5 AND LOWER(usuario_correo) = LOWER($6)
         RETURNING *;`,
-      [nextUnit, JSON.stringify(mergedBloques), cursoSlug, authUser.email]
+      [
+        nextUnit,
+        JSON.stringify(mergedBloques),
+        JSON.stringify(mergedTiempos),
+        JSON.stringify(nextMarcadores),
+        cursoSlug,
+        authUser.email,
+      ]
     );
 
     return NextResponse.json({
@@ -280,6 +333,8 @@ export async function PATCH(request: Request) {
       enrollment: {
         ...updated[0],
         bloques_resueltos: parseObj(updated[0].bloques_resueltos),
+        tiempos_video: parseObj(updated[0].tiempos_video),
+        marcadores_unidades: parseArr(updated[0].marcadores_unidades),
       },
     });
   } catch (error: any) {

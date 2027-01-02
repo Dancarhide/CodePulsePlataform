@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import crypto from 'crypto';
 import { neonQuery, getAuthUser, isStaffUser } from '../../auth/_db';
+import { notifyUser } from '../../_notify';
 
 let certSchemaReady = false;
 
@@ -241,6 +242,15 @@ export async function POST(request: Request) {
         ).catch(() => {});
       }
     }
+
+    await notifyUser({
+      toEmail: authUser.email,
+      tipo: 'certificate',
+      titulo: `Certificado emitido: ${course.titulo}`,
+      mensaje: `Felicidades ${fullName}, ya tienes tu diploma oficial con folio ${folio}. Puedes descargarlo o añadirlo a LinkedIn.`,
+      enlace: `/certificados/${folio}`,
+      sendEmail: true,
+    });
 
     return NextResponse.json({ success: true, certificate: inserted[0] });
   } catch (error: any) {
