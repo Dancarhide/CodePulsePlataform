@@ -153,6 +153,8 @@ export default function CourseStudentViewerPage() {
   const [onlyBookmarksFilter, setOnlyBookmarksFilter] = useState(false);
   const [exportingNotes, setExportingNotes] = useState(false);
   const lastVideoCloudSyncRef = React.useRef<number>(0);
+  const heroVideoElRef = React.useRef<HTMLVideoElement | null>(null);
+  const [heroChapterStart, setHeroChapterStart] = useState<number | null>(null);
 
   // PIN verificado en servidor
   const [pinInput, setPinInput] = useState('');
@@ -162,6 +164,9 @@ export default function CourseStudentViewerPage() {
 
   // Player / Aula inmersiva
   const [currentFlatIdx, setCurrentFlatIdx] = useState(0);
+  useEffect(() => {
+    setHeroChapterStart(null);
+  }, [currentFlatIdx]);
   const [restoredLastUnit, setRestoredLastUnit] = useState(false);
   const [theaterMode, setTheaterMode] = useState(false);
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
@@ -2054,7 +2059,12 @@ export default function CourseStudentViewerPage() {
                         </div>
                       ) : heroVideoInfo.kind === 'iframe' ? (
                         <iframe
-                          src={heroVideoInfo.src}
+                          key={`${heroVideoInfo.src}_${heroChapterStart ?? 'init'}`}
+                          src={
+                            heroChapterStart !== null && heroVideoInfo.src.includes('youtube.com/embed')
+                              ? `${heroVideoInfo.src}${heroVideoInfo.src.includes('?') ? '&' : '?'}start=${heroChapterStart}&autoplay=1`
+                              : heroVideoInfo.src
+                          }
                           title={activeItem.lesson.titulo}
                           allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
                           allowFullScreen
@@ -2068,6 +2078,7 @@ export default function CourseStudentViewerPage() {
                         />
                       ) : (
                         <video
+                          ref={heroVideoElRef}
                           src={heroVideoInfo.src}
                           controls
                           onLoadedMetadata={(e) => {
@@ -2107,6 +2118,70 @@ export default function CourseStudentViewerPage() {
                         />
                       )}
                     </div>
+
+                    {/* CAPÍTULOS INTERACTIVOS DEL VIDEO (TIMESTAMPS) */}
+                    {heroVideoBlock.videoChapters && heroVideoBlock.videoChapters.length > 0 && (
+                      <div
+                        style={{
+                          marginTop: '0.8rem',
+                          display: 'flex',
+                          flexWrap: 'wrap',
+                          alignItems: 'center',
+                          gap: '0.45rem',
+                        }}
+                      >
+                        <span
+                          style={{
+                            fontSize: '0.72rem',
+                            fontWeight: 700,
+                            color: '#94a3b8',
+                            textTransform: 'uppercase',
+                            letterSpacing: '0.06em',
+                            marginRight: '0.2rem',
+                          }}
+                        >
+                          Capítulos:
+                        </span>
+                        {heroVideoBlock.videoChapters.map((ch, idx) => (
+                          <button
+                            key={idx}
+                            type="button"
+                            onClick={() => {
+                              if (heroVideoInfo.kind === 'direct' && heroVideoElRef.current) {
+                                heroVideoElRef.current.currentTime = ch.seconds;
+                                heroVideoElRef.current.play().catch(() => {});
+                              } else {
+                                setHeroChapterStart(ch.seconds);
+                              }
+                            }}
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '0.35rem',
+                              padding: '0.32rem 0.65rem',
+                              borderRadius: '8px',
+                              border:
+                                heroChapterStart === ch.seconds
+                                  ? '1px solid #818cf8'
+                                  : '1px solid rgba(255,255,255,0.14)',
+                              background:
+                                heroChapterStart === ch.seconds
+                                  ? 'rgba(79, 70, 229, 0.25)'
+                                  : 'rgba(255,255,255,0.06)',
+                              color: '#f1f5f9',
+                              fontSize: '0.75rem',
+                              fontWeight: 600,
+                              cursor: 'pointer',
+                            }}
+                          >
+                            <span style={{ fontFamily: 'monospace', color: '#a5b4fc', fontWeight: 700 }}>
+                              {ch.time}
+                            </span>
+                            <span>{ch.title}</span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 </div>
               )}

@@ -131,6 +131,12 @@ export interface LessonResource {
   tipo: 'pdf' | 'github' | 'slides' | 'link';
 }
 
+export interface VideoChapter {
+  time: string; // ej. "02:30"
+  seconds: number;
+  title: string;
+}
+
 export interface TerminalLine {
   type: 'cmd' | 'out' | 'success' | 'warn';
   text: string;
@@ -347,6 +353,9 @@ export interface CmsBlock {
 
   // Línea de Tiempo Editorial
   timelineItems?: TimelineItem[];
+
+  // Capítulos de Video con Timestamps
+  videoChapters?: VideoChapter[];
 }
 
 export interface CmsLesson {

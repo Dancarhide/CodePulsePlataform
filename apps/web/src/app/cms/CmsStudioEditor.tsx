@@ -102,6 +102,38 @@ interface CmsStudioEditorProps {
 type DockTab = 'elements' | 'syllabus' | 'page' | 'templates' | 'settings';
 type InspectorTab = 'content' | 'style';
 
+function parseTimestampToSeconds(raw: string): number {
+  const parts = String(raw || '')
+    .trim()
+    .split(':')
+    .map((n) => Math.max(0, parseInt(n, 10) || 0));
+  if (parts.length === 3) return parts[0] * 3600 + parts[1] * 60 + parts[2];
+  if (parts.length === 2) return parts[0] * 60 + parts[1];
+  return parts[0] || 0;
+}
+
+function extractLessonPlainText(lesson: CmsLesson | null): string {
+  if (!lesson || !Array.isArray(lesson.contenido_bloques)) return '';
+  return lesson.contenido_bloques
+    .map((b) =>
+      [
+        b.text || '',
+        b.subtitle || '',
+        b.code || '',
+        ...(b.items || []),
+        ...(b.columns || []).map((c) => `${c.title}: ${c.content}`),
+        ...(b.steps || []).map((s) => `${s.title}: ${s.content}`),
+        ...(b.timelineItems || []).map((t) => `${t.year} ${t.title}: ${t.description}`),
+        ...(b.accordions || []).map((a) => `${a.title}: ${a.content}`),
+      ]
+        .filter(Boolean)
+        .join('\n')
+    )
+    .filter(Boolean)
+    .join('\n\n')
+    .trim();
+}
+
 function slugifyText(input: string): string {
   return input
     .toLowerCase()
@@ -353,6 +385,115 @@ export default function CmsStudioEditor({
   const [saveMessage, setSaveMessage] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [slugTouched, setSlugTouched] = useState(Boolean(initialCourse.id));
   const autosaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [insertMenuAtIdx, setInsertMenuAtIdx] = useState<number | null>(null);
+  const [polishingBlock, setPolishingBlock] = useState(false);
+  const [uploadingFile, setUploadingFile] = useState(false);
+  const [mediaFiles, setMediaFiles] = useState<
+    Array<{ id: string; nombre: string; mime_type: string; tamano_bytes: number; url: string }>
+  >([]);
+  const resourceFileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const loadMediaLibrary = useCallback(async () => {
+    try {
+      const res = await fetch('/api/v1/cms/upload', { cache: 'no-store', headers: getAuthHeaders() });
+      if (!res.ok) return;
+      const data = await res.json();
+      if (Array.isArray(data.files)) setMediaFiles(data.files);
+    } catch {
+      // silencioso
+    }
+  }, []);
+
+  useEffect(() => {
+    if (dockTab === 'page') {
+      loadMediaLibrary();
+    }
+  }, [dockTab, loadMediaLibrary]);
+
+  const handleUploadResourceFile = async (file: File) => {
+    setUploadingFile(true);
+    setSaveMessage(null);
+    try {
+      const formData = new FormData();
+      formData.append('file', file);
+      const res = await fetch('/api/v1/cms/upload', {
+        method: 'POST',
+        headers: getAuthHeaders(),
+        body: formData,
+      });
+      const data = await res.json();
+      if (!res.ok || !data.file?.url) {
+        throw new Error(data.detail || 'No se pudo subir el archivo.');
+      }
+      const lower = file.name.toLowerCase();
+      const tipo: 'pdf' | 'github' | 'slides' | 'link' = lower.endsWith('.pdf')
+        ? 'pdf'
+        : lower.endsWith('.ppt') || lower.endsWith('.pptx') || lower.endsWith('.key')
+          ? 'slides'
+          : 'link';
+      updatePageConfig({
+        recursos: [
+          ...(pageConfig.recursos || []),
+          {
+            id: `res_${Date.now()}`,
+            titulo: file.name,
+            url: data.file.url,
+            tipo,
+          },
+        ],
+      });
+      await loadMediaLibrary();
+      setSaveMessage({ type: 'ok', text: `Archivo "${file.name}" subido y adjuntado` });
+      setTimeout(() => setSaveMessage(null), 3200);
+    } catch (err: any) {
+      setSaveMessage({ type: 'err', text: err?.message || 'Error al subir archivo' });
+    } finally {
+      setUploadingFile(false);
+    }
+  };
+
+  const handlePolishBlockWithAi = async (mode: 'clarify' | 'formalize' | 'concise' | 'add_example') => {
+    if (!selectedBlock || !selectedBlock.text?.trim()) return;
+    setPolishingBlock(true);
+    try {
+      const res = await fetch('/api/v1/cms/ai', {
+        method: 'POST',
+        headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({
+          action: 'improve_block',
+          blockType: selectedBlock.type,
+          text: selectedBlock.text,
+          subtitle: selectedBlock.subtitle || '',
+          mode,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.text) {
+        throw new Error(data.detail || 'No se pudo mejorar el bloque.');
+      }
+      updateSelectedBlock({
+        text: data.text,
+        ...(data.subtitle ? { subtitle: data.subtitle } : {}),
+      });
+      setSaveMessage({ type: 'ok', text: 'Bloque pulido con Gemini IA' });
+      setTimeout(() => setSaveMessage(null), 2600);
+    } catch (err: any) {
+      setSaveMessage({ type: 'err', text: err?.message || 'Error al pulir con IA' });
+    } finally {
+      setPolishingBlock(false);
+    }
+  };
+
+  const insertBlockAt = (type: BlockType, index: number) => {
+    const newBlock = createDefaultBlock(type);
+    updateActiveLesson((lec) => {
+      const arr = [...lec.contenido_bloques];
+      arr.splice(index, 0, newBlock);
+      return { ...lec, contenido_bloques: arr };
+    });
+    setSelectedBlockId(newBlock.id);
+    setInsertMenuAtIdx(null);
+  };
 
   const blockImageInputRef = useRef<HTMLInputElement | null>(null);
   const coverImageInputRef = useRef<HTMLInputElement | null>(null);
@@ -684,6 +825,69 @@ export default function CmsStudioEditor({
     }));
     setActiveLecIdx(0);
     setSelectedBlockId(null);
+  };
+
+  const moveModule = (mIdx: number, dir: -1 | 1) => {
+    const targetIdx = mIdx + dir;
+    if (targetIdx < 0 || targetIdx >= course.modulos.length) return;
+    commitCourseChange((prev) => {
+      const arr = [...prev.modulos];
+      const [moved] = arr.splice(mIdx, 1);
+      arr.splice(targetIdx, 0, moved);
+      return {
+        ...prev,
+        modulos: arr.map((m, i) => ({ ...m, orden: i + 1 })),
+      };
+    });
+    if (safeModIdx === mIdx) setActiveModIdx(targetIdx);
+    else if (safeModIdx === targetIdx) setActiveModIdx(mIdx);
+  };
+
+  const moveLesson = (mIdx: number, lIdx: number, dir: -1 | 1) => {
+    const mod = course.modulos[mIdx];
+    if (!mod) return;
+    const targetIdx = lIdx + dir;
+    if (targetIdx < 0 || targetIdx >= mod.lecciones.length) return;
+    commitCourseChange((prev) => ({
+      ...prev,
+      modulos: prev.modulos.map((m, idx) => {
+        if (idx !== mIdx) return m;
+        const arr = [...m.lecciones];
+        const [moved] = arr.splice(lIdx, 1);
+        arr.splice(targetIdx, 0, moved);
+        return { ...m, lecciones: arr.map((l, i) => ({ ...l, orden: i + 1 })) };
+      }),
+    }));
+    if (safeModIdx === mIdx) {
+      if (safeLecIdx === lIdx) setActiveLecIdx(targetIdx);
+      else if (safeLecIdx === targetIdx) setActiveLecIdx(lIdx);
+    }
+  };
+
+  const moveLessonToModule = (fromMIdx: number, lIdx: number, toMIdx: number) => {
+    if (fromMIdx === toMIdx) return;
+    const sourceMod = course.modulos[fromMIdx];
+    const targetMod = course.modulos[toMIdx];
+    if (!sourceMod || !targetMod || sourceMod.lecciones.length <= 1) return;
+    const lesson = sourceMod.lecciones[lIdx];
+    if (!lesson) return;
+    const newTargetIdx = targetMod.lecciones.length;
+    commitCourseChange((prev) => ({
+      ...prev,
+      modulos: prev.modulos.map((m, idx) => {
+        if (idx === fromMIdx) {
+          const rest = m.lecciones.filter((_, i) => i !== lIdx);
+          return { ...m, lecciones: rest.map((l, i) => ({ ...l, orden: i + 1 })) };
+        }
+        if (idx === toMIdx) {
+          const next = [...m.lecciones, lesson];
+          return { ...m, lecciones: next.map((l, i) => ({ ...l, orden: i + 1 })) };
+        }
+        return m;
+      }),
+    }));
+    setActiveModIdx(toMIdx);
+    setActiveLecIdx(newTargetIdx);
   };
 
   // Exportar / Importar JSON del Curso
@@ -1305,16 +1509,16 @@ export default function CmsStudioEditor({
                 <div
                   style={{
                     fontSize: '0.73rem',
-                    color: '#94a3b8',
+                    color: 'var(--ac-muted)',
                     marginBottom: '0.85rem',
-                    padding: '0.45rem 0.65rem',
+                    padding: '0.5rem 0.7rem',
                     borderRadius: '8px',
-                    background: 'rgba(168,85,247,0.08)',
-                    border: '1px solid rgba(168,85,247,0.2)',
+                    background: 'var(--ac-surface-2)',
+                    border: '1px solid var(--ac-border)',
                   }}
                 >
                   Peso total del curso:{' '}
-                  <strong style={{ color: '#ffffff' }}>
+                  <strong style={{ color: 'var(--ac-heading)' }}>
                     {course.modulos.reduce(
                       (acc, m) =>
                         acc +
@@ -1335,18 +1539,18 @@ export default function CmsStudioEditor({
                   </strong>
                 </div>
 
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.9rem' }}>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
                   {course.modulos.map((mod, mIdx) => (
                     <div
                       key={mod.id}
                       style={{
-                        background: 'rgba(255,255,255,0.03)',
-                        border: '1px solid rgba(168, 85, 247, 0.25)',
-                        borderRadius: '12px',
-                        padding: '0.75rem',
+                        background: 'var(--ac-surface-2)',
+                        border: '1px solid var(--ac-border)',
+                        borderRadius: '10px',
+                        padding: '0.7rem',
                       }}
                     >
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', marginBottom: '0.55rem' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.25rem', marginBottom: '0.55rem' }}>
                         <input
                           type="text"
                           value={mod.titulo}
@@ -1360,8 +1564,28 @@ export default function CmsStudioEditor({
                             }));
                           }}
                           className="cms-input"
-                          style={{ padding: '0.38rem 0.55rem', fontSize: '0.8rem', fontWeight: 700 }}
+                          style={{ padding: '0.36rem 0.5rem', fontSize: '0.78rem', fontWeight: 700 }}
                         />
+                        <button
+                          type="button"
+                          disabled={mIdx === 0}
+                          onClick={() => moveModule(mIdx, -1)}
+                          className="cms-mini-icon-btn"
+                          title="Subir módulo"
+                          style={{ opacity: mIdx === 0 ? 0.3 : 1 }}
+                        >
+                          <ArrowUp size={13} />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={mIdx === course.modulos.length - 1}
+                          onClick={() => moveModule(mIdx, 1)}
+                          className="cms-mini-icon-btn"
+                          title="Bajar módulo"
+                          style={{ opacity: mIdx === course.modulos.length - 1 ? 0.3 : 1 }}
+                        >
+                          <ArrowDown size={13} />
+                        </button>
                         {course.modulos.length > 1 && (
                           <button
                             type="button"
@@ -1369,7 +1593,7 @@ export default function CmsStudioEditor({
                             className="cms-mini-icon-btn"
                             title="Eliminar módulo"
                           >
-                            <Trash2 size={14} color="#b48cff" />
+                            <Trash2 size={13} color="#dc2626" />
                           </button>
                         )}
                       </div>
@@ -1380,10 +1604,10 @@ export default function CmsStudioEditor({
                           const uFmt = lec.formato_unidad || (lec.tipo === 'examen' ? 'examen' : 'leccion');
                           const badgeCfg =
                             uFmt === 'examen'
-                              ? { text: 'EXAM', color: '#c4a5ff', bg: 'rgba(160, 102, 255,0.22)' }
+                              ? { text: 'EXAM', color: '#4f46e5', bg: 'var(--ac-accent-soft)' }
                               : uFmt === 'laboratorio'
-                              ? { text: 'LAB', color: '#67e8f9', bg: 'rgba(34,211,238,0.2)' }
-                              : { text: 'LEC', color: '#d8b4fe', bg: 'rgba(168,85,247,0.2)' };
+                              ? { text: 'LAB', color: '#0284c7', bg: 'rgba(2,132,199,0.12)' }
+                              : { text: 'LEC', color: 'var(--ac-muted)', bg: 'var(--ac-surface)' };
                           const pts =
                             Number(lec.peso_puntos) ||
                             (uFmt === 'examen' ? 50 : uFmt === 'laboratorio' ? 30 : 10);
@@ -1398,75 +1622,123 @@ export default function CmsStudioEditor({
                               }}
                               style={{
                                 display: 'flex',
-                                alignItems: 'center',
-                                justifyContent: 'space-between',
-                                gap: '0.35rem',
-                                padding: '0.48rem 0.55rem',
+                                flexDirection: 'column',
+                                gap: '0.3rem',
+                                padding: '0.45rem 0.52rem',
                                 borderRadius: '8px',
                                 cursor: 'pointer',
                                 background: isCurrent
-                                  ? 'rgba(160, 102, 255, 0.18)'
-                                  : 'rgba(0,0,0,0.25)',
+                                  ? 'var(--ac-accent-soft)'
+                                  : 'var(--ac-surface)',
                                 border: isCurrent
-                                  ? '1px solid #a066ff'
-                                  : '1px solid rgba(255,255,255,0.06)',
+                                  ? '1px solid var(--ac-accent)'
+                                  : '1px solid var(--ac-border)',
                                 fontSize: '0.76rem',
-                                color: isCurrent ? '#ffffff' : '#cbd5e1',
+                                color: isCurrent ? 'var(--ac-heading)' : 'var(--ac-prose)',
                               }}
                             >
-                              <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', minWidth: 0 }}>
-                                <span
-                                  style={{
-                                    padding: '0.1rem 0.35rem',
-                                    borderRadius: '4px',
-                                    background: badgeCfg.bg,
-                                    color: badgeCfg.color,
-                                    fontFamily: 'monospace',
-                                    fontSize: '0.62rem',
-                                    fontWeight: 800,
-                                    flexShrink: 0,
-                                  }}
-                                >
-                                  {badgeCfg.text}
-                                </span>
-                                <span
-                                  style={{
-                                    overflow: 'hidden',
-                                    textOverflow: 'ellipsis',
-                                    whiteSpace: 'nowrap',
-                                    fontWeight: isCurrent ? 700 : 500,
-                                  }}
-                                >
-                                  {lec.titulo}
-                                </span>
-                              </div>
-                              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.2rem', flexShrink: 0 }}>
-                                <span style={{ fontSize: '0.66rem', color: '#94a3b8' }}>{pts}p</span>
-                                <button
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    duplicateLesson(mIdx, lIdx);
-                                  }}
-                                  className="cms-mini-icon-btn"
-                                  title="Duplicar"
-                                >
-                                  <Copy size={11} />
-                                </button>
-                                {mod.lecciones.length > 1 && (
+                              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.3rem' }}>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: '0.32rem', minWidth: 0 }}>
+                                  <span
+                                    style={{
+                                      padding: '0.1rem 0.34rem',
+                                      borderRadius: '4px',
+                                      background: badgeCfg.bg,
+                                      color: badgeCfg.color,
+                                      border: '1px solid var(--ac-border)',
+                                      fontFamily: 'monospace',
+                                      fontSize: '0.6rem',
+                                      fontWeight: 800,
+                                      flexShrink: 0,
+                                    }}
+                                  >
+                                    {badgeCfg.text}
+                                  </span>
+                                  <span
+                                    style={{
+                                      overflow: 'hidden',
+                                      textOverflow: 'ellipsis',
+                                      whiteSpace: 'nowrap',
+                                      fontWeight: isCurrent ? 700 : 500,
+                                    }}
+                                  >
+                                    {lec.titulo}
+                                  </span>
+                                </div>
+                                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.1rem', flexShrink: 0 }}>
+                                  <span style={{ fontSize: '0.64rem', color: 'var(--ac-muted)', marginRight: '0.15rem' }}>{pts}p</span>
+                                  <button
+                                    type="button"
+                                    disabled={lIdx === 0}
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      moveLesson(mIdx, lIdx, -1);
+                                    }}
+                                    className="cms-mini-icon-btn"
+                                    title="Subir lección"
+                                    style={{ opacity: lIdx === 0 ? 0.25 : 1 }}
+                                  >
+                                    <ArrowUp size={11} />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={lIdx === mod.lecciones.length - 1}
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      moveLesson(mIdx, lIdx, 1);
+                                    }}
+                                    className="cms-mini-icon-btn"
+                                    title="Bajar lección"
+                                    style={{ opacity: lIdx === mod.lecciones.length - 1 ? 0.25 : 1 }}
+                                  >
+                                    <ArrowDown size={11} />
+                                  </button>
                                   <button
                                     type="button"
                                     onClick={(e) => {
                                       e.stopPropagation();
-                                      deleteLesson(mIdx, lIdx);
+                                      duplicateLesson(mIdx, lIdx);
                                     }}
                                     className="cms-mini-icon-btn"
-                                    title="Eliminar"
+                                    title="Duplicar"
                                   >
-                                    <Trash2 size={11} color="#b48cff" />
+                                    <Copy size={11} />
                                   </button>
-                                )}
-                              </span>
+                                  {mod.lecciones.length > 1 && (
+                                    <button
+                                      type="button"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        deleteLesson(mIdx, lIdx);
+                                      }}
+                                      className="cms-mini-icon-btn"
+                                      title="Eliminar"
+                                    >
+                                      <Trash2 size={11} color="#dc2626" />
+                                    </button>
+                                  )}
+                                </span>
+                              </div>
+                              {isCurrent && course.modulos.length > 1 && mod.lecciones.length > 1 && (
+                                <div
+                                  onClick={(e) => e.stopPropagation()}
+                                  style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', paddingTop: '0.2rem', borderTop: '1px dashed var(--ac-border)' }}
+                                >
+                                  <span style={{ fontSize: '0.66rem', color: 'var(--ac-muted)' }}>Mover a:</span>
+                                  <select
+                                    value={mIdx}
+                                    onChange={(e) => moveLessonToModule(mIdx, lIdx, Number(e.target.value))}
+                                    className="cms-select"
+                                    style={{ padding: '0.18rem 0.35rem', fontSize: '0.68rem', flex: 1 }}
+                                  >
+                                    {course.modulos.map((targetM, tIdx) => (
+                                      <option key={targetM.id} value={tIdx}>
+                                        M{tIdx + 1}: {targetM.titulo.slice(0, 24)}
+                                      </option>
+                                    ))}
+                                  </select>
+                                </div>
+                              )}
                             </div>
                           );
                         })}
@@ -1484,16 +1756,8 @@ export default function CmsStudioEditor({
                         <button
                           type="button"
                           onClick={() => addUnitToModule(mIdx, 'leccion')}
-                          style={{
-                            padding: '0.38rem 0.25rem',
-                            borderRadius: '7px',
-                            border: '1px dashed rgba(168, 85, 247, 0.5)',
-                            background: 'rgba(168, 85, 247, 0.08)',
-                            color: '#d8b4fe',
-                            fontSize: '0.68rem',
-                            fontWeight: 700,
-                            cursor: 'pointer',
-                          }}
+                          className="cms-pill-toggle"
+                          style={{ padding: '0.34rem 0.2rem', fontSize: '0.68rem', justifyContent: 'center' }}
                           title="Agregar Lección con Lienzo Libre"
                         >
                           + Lección
@@ -1501,16 +1765,8 @@ export default function CmsStudioEditor({
                         <button
                           type="button"
                           onClick={() => addUnitToModule(mIdx, 'examen')}
-                          style={{
-                            padding: '0.38rem 0.25rem',
-                            borderRadius: '7px',
-                            border: '1px dashed rgba(160, 102, 255, 0.55)',
-                            background: 'rgba(160, 102, 255, 0.1)',
-                            color: '#c4a5ff',
-                            fontSize: '0.68rem',
-                            fontWeight: 700,
-                            cursor: 'pointer',
-                          }}
+                          className="cms-pill-toggle"
+                          style={{ padding: '0.34rem 0.2rem', fontSize: '0.68rem', justifyContent: 'center' }}
                           title="Agregar Plantilla Exclusiva de Examen"
                         >
                           + Examen
@@ -1518,16 +1774,8 @@ export default function CmsStudioEditor({
                         <button
                           type="button"
                           onClick={() => addUnitToModule(mIdx, 'laboratorio')}
-                          style={{
-                            padding: '0.38rem 0.25rem',
-                            borderRadius: '7px',
-                            border: '1px dashed rgba(34, 211, 238, 0.55)',
-                            background: 'rgba(34, 211, 238, 0.1)',
-                            color: '#67e8f9',
-                            fontSize: '0.68rem',
-                            fontWeight: 700,
-                            cursor: 'pointer',
-                          }}
+                          className="cms-pill-toggle"
+                          style={{ padding: '0.34rem 0.2rem', fontSize: '0.68rem', justifyContent: 'center' }}
                           title="Agregar Plantilla Exclusiva de Laboratorio Práctico"
                         >
                           + Lab
@@ -1687,26 +1935,117 @@ export default function CmsStudioEditor({
                       />
                     </div>
                   ))}
-                  <button
-                    type="button"
-                    onClick={() =>
-                      updatePageConfig({
-                        recursos: [
-                          ...(pageConfig.recursos || []),
-                          {
-                            id: `res_${Date.now()}`,
-                            titulo: 'Repositorio / Guía de la clase',
-                            url: 'https://github.com/',
-                            tipo: 'github',
-                          },
-                        ],
-                      })
-                    }
-                    className="cms-pill-toggle preview-active"
-                    style={{ justifyContent: 'center', fontSize: '0.76rem' }}
-                  >
-                    <Plus size={13} /> Añadir Recurso Descargable
-                  </button>
+                  <input
+                    ref={resourceFileInputRef}
+                    type="file"
+                    accept=".pdf,.zip,.pptx,.ppt,.docx,.doc,.txt,.md,.json,image/*,video/mp4"
+                    style={{ display: 'none' }}
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      if (f) handleUploadResourceFile(f);
+                      e.target.value = '';
+                    }}
+                  />
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.4rem' }}>
+                    <button
+                      type="button"
+                      disabled={uploadingFile}
+                      onClick={() => resourceFileInputRef.current?.click()}
+                      className="cms-pill-toggle preview-active"
+                      style={{ justifyContent: 'center', fontSize: '0.73rem', padding: '0.45rem 0.5rem' }}
+                    >
+                      <Upload size={13} /> {uploadingFile ? 'Subiendo...' : 'Subir PDF/ZIP'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updatePageConfig({
+                          recursos: [
+                            ...(pageConfig.recursos || []),
+                            {
+                              id: `res_${Date.now()}`,
+                              titulo: 'Repositorio / Guía',
+                              url: 'https://github.com/',
+                              tipo: 'github',
+                            },
+                          ],
+                        })
+                      }
+                      className="cms-pill-toggle"
+                      style={{ justifyContent: 'center', fontSize: '0.73rem', padding: '0.45rem 0.5rem' }}
+                    >
+                      <Plus size={13} /> Enlace URL
+                    </button>
+                  </div>
+
+                  {/* BIBLIOTECA DE MEDIOS SUBIDOS */}
+                  {mediaFiles.length > 0 && (
+                    <div style={{ marginTop: '0.9rem' }}>
+                      <div className="cms-drawer-section-title" style={{ marginTop: 0 }}>
+                        Biblioteca de Medios ({mediaFiles.length})
+                      </div>
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem', maxHeight: 190, overflowY: 'auto' }}>
+                        {mediaFiles.map((mf) => {
+                          const isImg = mf.mime_type.startsWith('image/');
+                          const kb = Math.max(1, Math.round((mf.tamano_bytes || 0) / 1024));
+                          return (
+                            <div
+                              key={mf.id}
+                              style={{
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'space-between',
+                                gap: '0.4rem',
+                                padding: '0.4rem 0.5rem',
+                                borderRadius: '8px',
+                                background: 'var(--ac-surface-2)',
+                                border: '1px solid var(--ac-border)',
+                                fontSize: '0.72rem',
+                              }}
+                            >
+                              <div style={{ minWidth: 0, flex: 1 }}>
+                                <div style={{ fontWeight: 600, color: 'var(--ac-heading)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                  {mf.nombre}
+                                </div>
+                                <div style={{ fontSize: '0.65rem', color: 'var(--ac-muted)' }}>{kb} KB</div>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (isImg) {
+                                    const imgBlk = createDefaultBlock('image');
+                                    imgBlk.mediaUrl = mf.url;
+                                    imgBlk.caption = mf.nombre;
+                                    updateActiveLesson((lec) => ({
+                                      ...lec,
+                                      contenido_bloques: [...lec.contenido_bloques, imgBlk],
+                                    }));
+                                    setSelectedBlockId(imgBlk.id);
+                                  } else {
+                                    updatePageConfig({
+                                      recursos: [
+                                        ...(pageConfig.recursos || []),
+                                        {
+                                          id: `res_${Date.now()}`,
+                                          titulo: mf.nombre,
+                                          url: mf.url,
+                                          tipo: mf.mime_type.includes('pdf') ? 'pdf' : 'link',
+                                        },
+                                      ],
+                                    });
+                                  }
+                                }}
+                                className="cms-pill-toggle"
+                                style={{ padding: '0.2rem 0.45rem', fontSize: '0.67rem' }}
+                              >
+                                {isImg ? '+ Imagen' : '+ Adjuntar'}
+                              </button>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
                 </div>
               </div>
             )}
@@ -2563,14 +2902,36 @@ export default function CmsStudioEditor({
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem' }}>
                     <button
                       type="button"
+                      onClick={() => setAiModalMode('notes_to_lesson')}
+                      className="cms-pill-toggle"
+                      style={{
+                        padding: '0.36rem 0.72rem',
+                        fontSize: '0.74rem',
+                      }}
+                    >
+                      <Sparkles size={13} /> Apuntes → Lección
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setAiModalMode('quiz_from_lesson')}
+                      className="cms-pill-toggle"
+                      style={{
+                        padding: '0.36rem 0.72rem',
+                        fontSize: '0.74rem',
+                      }}
+                    >
+                      <HelpCircle size={13} /> Quiz de esta Clase
+                    </button>
+                    <button
+                      type="button"
                       onClick={() => setAiModalMode('video_script')}
                       className="cms-pill-toggle"
                       style={{
-                        padding: '0.36rem 0.75rem',
-                        fontSize: '0.75rem',
+                        padding: '0.36rem 0.72rem',
+                        fontSize: '0.74rem',
                       }}
                     >
-                      <Video size={13} /> Guion de Video IA
+                      <Video size={13} /> Guion Video
                     </button>
                     <button
                       type="button"
@@ -2579,17 +2940,17 @@ export default function CmsStudioEditor({
                         display: 'inline-flex',
                         alignItems: 'center',
                         gap: '0.35rem',
-                        padding: '0.38rem 0.85rem',
+                        padding: '0.38rem 0.82rem',
                         borderRadius: '8px',
                         border: 'none',
                         background: activeTheme === 'light' ? '#0f172a' : '#4f46e5',
                         color: '#ffffff',
-                        fontSize: '0.75rem',
+                        fontSize: '0.74rem',
                         fontWeight: 700,
                         cursor: 'pointer',
                       }}
                     >
-                      <Sparkles size={13} /> Generar Lección con IA
+                      <Sparkles size={13} /> Generar Lección
                     </button>
                   </div>
                 </div>
@@ -2731,6 +3092,82 @@ export default function CmsStudioEditor({
                           editable={!previewMode}
                           onUpdateBlock={(patch) => updateBlockById(block.id, patch)}
                         />
+
+                        {/* Botón rápido para insertar un bloque justo debajo */}
+                        <div
+                          onClick={(e) => e.stopPropagation()}
+                          style={{
+                            display: 'flex',
+                            flexDirection: 'column',
+                            alignItems: 'center',
+                            marginTop: '0.45rem',
+                          }}
+                        >
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setInsertMenuAtIdx((curr) => (curr === bIdx ? null : bIdx))
+                            }
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '0.25rem',
+                              padding: '0.16rem 0.55rem',
+                              borderRadius: '999px',
+                              border: '1px dashed var(--ac-border-strong)',
+                              background: insertMenuAtIdx === bIdx ? 'var(--ac-accent-soft)' : 'transparent',
+                              color: insertMenuAtIdx === bIdx ? 'var(--ac-accent)' : 'var(--ac-muted)',
+                              fontSize: '0.67rem',
+                              fontWeight: 600,
+                              cursor: 'pointer',
+                              opacity: isSelected || insertMenuAtIdx === bIdx ? 1 : 0.45,
+                            }}
+                            title="Insertar nuevo bloque justo debajo"
+                          >
+                            <Plus size={11} /> Insertar bloque aquí
+                          </button>
+
+                          {insertMenuAtIdx === bIdx && (
+                            <div
+                              style={{
+                                marginTop: '0.4rem',
+                                padding: '0.45rem 0.55rem',
+                                borderRadius: '10px',
+                                background: 'var(--ac-surface)',
+                                border: '1px solid var(--ac-border-strong)',
+                                boxShadow: '0 8px 24px rgba(15,23,42,0.1)',
+                                display: 'flex',
+                                flexWrap: 'wrap',
+                                gap: '0.32rem',
+                                justifyContent: 'center',
+                              }}
+                            >
+                              {(
+                                [
+                                  { type: 'paragraph', label: 'Texto' },
+                                  { type: 'heading2', label: 'Subtítulo' },
+                                  { type: 'video', label: 'Video' },
+                                  { type: 'code', label: 'Código' },
+                                  { type: 'image', label: 'Imagen' },
+                                  { type: 'callout', label: 'Nota' },
+                                  { type: 'table', label: 'Tabla' },
+                                  { type: 'quiz', label: 'Quiz' },
+                                  { type: 'code_challenge', label: 'Reto' },
+                                ] as Array<{ type: BlockType; label: string }>
+                              ).map((opt) => (
+                                <button
+                                  key={opt.type}
+                                  type="button"
+                                  onClick={() => insertBlockAt(opt.type, bIdx + 1)}
+                                  className="cms-pill-toggle"
+                                  style={{ padding: '0.24rem 0.55rem', fontSize: '0.71rem' }}
+                                >
+                                  + {opt.label}
+                                </button>
+                              ))}
+                            </div>
+                          )}
+                        </div>
                       </div>
                     );
                   })}
@@ -3524,6 +3961,31 @@ export default function CmsStudioEditor({
                             value={selectedBlock.text || ''}
                             onChange={(e) => updateSelectedBlock({ text: e.target.value })}
                           />
+                          {/* Pulir bloque con Gemini IA */}
+                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.3rem', marginTop: '0.35rem' }}>
+                            <span style={{ fontSize: '0.67rem', fontWeight: 700, color: 'var(--ac-muted)', alignSelf: 'center', marginRight: '0.15rem' }}>
+                              <Sparkles size={11} style={{ verticalAlign: 'middle' }} /> Pulir IA:
+                            </span>
+                            {(
+                              [
+                                { mode: 'clarify', label: 'Más claro' },
+                                { mode: 'formalize', label: 'Más formal' },
+                                { mode: 'concise', label: 'Resumir' },
+                                { mode: 'add_example', label: '+ Ejemplo' },
+                              ] as const
+                            ).map((act) => (
+                              <button
+                                key={act.mode}
+                                type="button"
+                                disabled={polishingBlock || !selectedBlock.text?.trim()}
+                                onClick={() => handlePolishBlockWithAi(act.mode)}
+                                className="cms-pill-toggle"
+                                style={{ padding: '0.2rem 0.48rem', fontSize: '0.69rem' }}
+                              >
+                                {polishingBlock ? '...' : act.label}
+                              </button>
+                            ))}
+                          </div>
                         </div>
 
                         {renderAlignControls(selectedBlock.align)}
@@ -4851,7 +5313,7 @@ export default function CmsStudioEditor({
                     {selectedBlock.type === 'video' && (
                       <>
                         <div className="cms-field-group">
-                          <label className="cms-label">URL de YouTube o MP4</label>
+                          <label className="cms-label">URL de YouTube, Vimeo, Loom o MP4</label>
                           <input
                             type="text"
                             className="cms-input"
@@ -4868,6 +5330,76 @@ export default function CmsStudioEditor({
                             value={selectedBlock.caption || ''}
                             onChange={(e) => updateSelectedBlock({ caption: e.target.value })}
                           />
+                        </div>
+
+                        {/* CAPÍTULOS CON TIMESTAMPS */}
+                        <div className="cms-field-group">
+                          <label className="cms-label">Capítulos del Video (Timestamps)</label>
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
+                            {(selectedBlock.videoChapters || []).map((ch, idx) => (
+                              <div key={idx} style={{ display: 'flex', gap: '0.3rem', alignItems: 'center' }}>
+                                <input
+                                  type="text"
+                                  className="cms-input"
+                                  style={{ width: 68, padding: '0.36rem 0.45rem', fontSize: '0.76rem', fontFamily: 'monospace' }}
+                                  placeholder="00:00"
+                                  value={ch.time}
+                                  onChange={(e) => {
+                                    const time = e.target.value;
+                                    const next = [...(selectedBlock.videoChapters || [])];
+                                    next[idx] = { ...ch, time, seconds: parseTimestampToSeconds(time) };
+                                    updateSelectedBlock({ videoChapters: next });
+                                  }}
+                                />
+                                <input
+                                  type="text"
+                                  className="cms-input"
+                                  style={{ flex: 1, padding: '0.36rem 0.5rem', fontSize: '0.78rem' }}
+                                  placeholder="Título del capítulo"
+                                  value={ch.title}
+                                  onChange={(e) => {
+                                    const next = [...(selectedBlock.videoChapters || [])];
+                                    next[idx] = { ...ch, title: e.target.value };
+                                    updateSelectedBlock({ videoChapters: next });
+                                  }}
+                                />
+                                <button
+                                  type="button"
+                                  className="cms-mini-icon-btn"
+                                  onClick={() =>
+                                    updateSelectedBlock({
+                                      videoChapters: (selectedBlock.videoChapters || []).filter((_, i) => i !== idx),
+                                    })
+                                  }
+                                >
+                                  <Trash2 size={13} color="#dc2626" />
+                                </button>
+                              </div>
+                            ))}
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const current = selectedBlock.videoChapters || [];
+                                const nextSec = current.length === 0 ? 0 : (current[current.length - 1]?.seconds || 0) + 120;
+                                const mm = String(Math.floor(nextSec / 60)).padStart(2, '0');
+                                const ss = String(nextSec % 60).padStart(2, '0');
+                                updateSelectedBlock({
+                                  videoChapters: [
+                                    ...current,
+                                    {
+                                      time: `${mm}:${ss}`,
+                                      seconds: nextSec,
+                                      title: current.length === 0 ? 'Introducción' : `Capítulo ${current.length + 1}`,
+                                    },
+                                  ],
+                                });
+                              }}
+                              className="cms-pill-toggle"
+                              style={{ justifyContent: 'center', fontSize: '0.74rem', padding: '0.38rem' }}
+                            >
+                              <Plus size={13} /> Añadir Capítulo con Timestamp
+                            </button>
+                          </div>
                         </div>
                       </>
                     )}
@@ -5289,6 +5821,7 @@ export default function CmsStudioEditor({
           courseLevel={course.nivel}
           moduleTitle={activeModule?.titulo || 'Módulo'}
           unitTitle={activeLesson.titulo}
+          lessonContentText={extractLessonPlainText(activeLesson)}
           onClose={() => setAiModalMode(null)}
           onApplyLessonBlocks={(blocks, mode, meta) => {
             updateActiveLesson((lec) => ({

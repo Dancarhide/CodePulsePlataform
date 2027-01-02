@@ -592,6 +592,143 @@ Requisitos adicionales: ${instruccionesExtra || labTitle}`;
       });
     }
 
+    // 6. CONVERTIR APUNTES O TRANSCRIPCIÓN DEL INSTRUCTOR EN LECCIÓN ESTRUCTURADA
+    if (action === 'notes_to_lesson') {
+      const courseTitle = String(body.courseTitle || 'Curso CodePulse');
+      const lessonTitle = String(body.lessonTitle || 'Lección');
+      const rawNotes = String(body.rawNotes || '').trim();
+      const incluirVideo = body.incluirVideo === true;
+      const incluirQuiz = body.incluirQuiz !== false;
+
+      if (rawNotes.length < 20) {
+        return NextResponse.json(
+          { detail: 'Pega al menos un párrafo de apuntes, borrador o transcripción (mín. 20 caracteres).' },
+          { status: 400 }
+        );
+      }
+
+      const systemPrompt = `Eres un editor académico senior de ingeniería de software en español.
+Tu tarea NO es inventar un tema genérico: debes transformar los APUNTES O TRANSCRIPCIÓN REALES del instructor en una lección formal, clara y bien estructurada en JSON, conservando sus ideas, argumentos, terminología y ejemplos.
+Devuelve JSON con EXACTAMENTE esta forma:
+{
+  "titulo_sugerido": "Título claro basado en los apuntes",
+  "duracion_estimada_minutos": 12,
+  "blocks": [
+    ${incluirVideo ? '{ "type": "video", "mediaUrl": "", "caption": "Video de la clase" },' : ''}
+    { "type": "paragraph", "text": "Síntesis introductoria fiel a las notas del instructor." },
+    { "type": "heading2", "text": "Sección principal extraída de los apuntes" },
+    { "type": "paragraph", "text": "Desarrollo claro y formal usando **negritas** y \`código inline\` cuando corresponda." },
+    { "type": "list", "listStyle": "check", "items": ["Idea clave 1 del instructor", "Idea clave 2", "Idea clave 3"] },
+    { "type": "callout", "calloutVariant": "info", "calloutTitle": "Punto clave", "text": "Recomendación o advertencia mencionada por el instructor." },
+    ${incluirQuiz ? '{ "type": "quiz", "question": "Pregunta basada estrictamente en los apuntes", "options": ["A", "B", "C", "D"], "correctIndex": 0, "explanation": "Explicación basada en el contenido." }' : ''}
+  ]
+}
+Reglas:
+- Si los apuntes incluyen código o comandos, crea bloques type:"code" o type:"terminal".
+- Si comparan conceptos o pasos, puedes usar type:"table", type:"steps" o type:"timeline".
+- NO inventes datos contradictorios ni uses relleno promocional.`;
+
+      const userPrompt = `Curso: ${courseTitle}
+Lección: ${lessonTitle}
+APUNTES / TRANSCRIPCIÓN DEL INSTRUCTOR:
+"""
+${rawNotes.slice(0, 12000)}
+"""`;
+
+      const ai = await callGeminiJson(systemPrompt, userPrompt);
+      const blocks = sanitizeBlocks(ai.blocks || []);
+
+      return NextResponse.json({
+        success: true,
+        titulo_sugerido: ai.titulo_sugerido || lessonTitle,
+        duracion_estimada_minutos: Number(ai.duracion_estimada_minutos) || 12,
+        blocks,
+      });
+    }
+
+    // 7. GENERAR QUIZZES CONTEXTUALES A PARTIR DEL CONTENIDO ACTUAL DE LA LECCIÓN
+    if (action === 'quiz_from_lesson') {
+      const lessonTitle = String(body.lessonTitle || 'Lección');
+      const lessonContentText = String(body.lessonContentText || '').trim();
+      const count = Math.max(1, Math.min(5, Number(body.count) || 2));
+
+      if (lessonContentText.length < 30) {
+        return NextResponse.json(
+          { detail: 'Tu lección necesita al menos un párrafo de contenido antes de generar quizzes basados en ella.' },
+          { status: 400 }
+        );
+      }
+
+      const systemPrompt = `Eres un evaluador académico universitario en español.
+Crea exactamente ${count} bloque(s) de autoevaluación tipo "quiz" que evalúen ÚNICAMENTE los conceptos presentes en el contenido actual de la lección del instructor.
+Devuelve JSON con EXACTAMENTE esta forma:
+{
+  "blocks": [
+    {
+      "type": "quiz",
+      "question": "Pregunta precisa y directa sobre lo explicado en la lección",
+      "options": ["Opción A", "Opción B", "Opción C", "Opción D"],
+      "correctIndex": 1,
+      "explanation": "Explicación técnica concisa referenciando el concepto de la clase."
+    }
+  ]
+}
+Evita preguntas obvias o que no se puedan responder con el texto proporcionado.`;
+
+      const userPrompt = `Título de la lección: ${lessonTitle}
+Contenido actual de la lección:
+"""
+${lessonContentText.slice(0, 10000)}
+"""`;
+
+      const ai = await callGeminiJson(systemPrompt, userPrompt);
+      const blocks = sanitizeBlocks(ai.blocks || []).filter((b) => b.type === 'quiz');
+
+      return NextResponse.json({ success: true, blocks });
+    }
+
+    // 8. PULIR / MEJORAR UN BLOQUE ESPECÍFICO DEL INSPECTOR
+    if (action === 'improve_block') {
+      const blockType = String(body.blockType || 'paragraph');
+      const text = String(body.text || '').trim();
+      const subtitle = String(body.subtitle || '').trim();
+      const mode = String(body.mode || 'clarify');
+
+      if (!text) {
+        return NextResponse.json({ detail: 'El bloque no tiene texto para mejorar.' }, { status: 400 });
+      }
+
+      const instructionMap: Record<string, string> = {
+        clarify: 'Haz la explicación más clara, fluida y fácil de comprender para un estudiante, manteniendo el rigor técnico.',
+        formalize: 'Reescribe con tono académico formal, sobrio y editorial (sin clichés de IA ni exageraciones).',
+        concise: 'Resume y haz el texto más directo y conciso, eliminando relleno sin perder la idea clave.',
+        add_example: 'Conserva la explicación y añade un ejemplo práctico concreto y breve aplicado a un proyecto real.',
+      };
+
+      const systemPrompt = `Eres un editor técnico en español de CodePulse Academy.
+Mejora el texto de un bloque tipo "${blockType}" siguiendo la instrucción indicada.
+Puedes usar sintaxis ligera (**negrita**, \`código inline\`) si ayuda a la lectura.
+Devuelve JSON con EXACTAMENTE esta forma:
+{
+  "text": "Texto mejorado",
+  "subtitle": "${subtitle ? 'Subtítulo mejorado (si aplica)' : ''}"
+}`;
+
+      const userPrompt = `Instrucción: ${instructionMap[mode] || instructionMap.clarify}
+Texto actual:
+"""
+${text.slice(0, 5000)}
+"""
+${subtitle ? `Subtítulo actual: ${subtitle}` : ''}`;
+
+      const ai = await callGeminiJson(systemPrompt, userPrompt);
+      return NextResponse.json({
+        success: true,
+        text: String(ai.text || text),
+        subtitle: subtitle ? String(ai.subtitle || subtitle) : undefined,
+      });
+    }
+
     return NextResponse.json({ detail: 'Acción de IA no reconocida.' }, { status: 400 });
   } catch (error: any) {
     console.error('CMS AI error:', error);

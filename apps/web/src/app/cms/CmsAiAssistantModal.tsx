@@ -13,11 +13,19 @@ import {
   Check,
   Wand2,
   Plus,
+  FileText,
+  HelpCircle,
 } from 'lucide-react';
 import { CmsBlock, ExamUnitConfig, LabUnitConfig, createDefaultBlock } from './CmsBlockTypes';
 import { getAuthHeaders } from '../lib/authHeaders';
 
-export type AiAssistantMode = 'lesson' | 'video_script' | 'exam' | 'lab';
+export type AiAssistantMode =
+  | 'lesson'
+  | 'notes_to_lesson'
+  | 'quiz_from_lesson'
+  | 'video_script'
+  | 'exam'
+  | 'lab';
 
 interface VideoScriptResult {
   titulo_video?: string;
@@ -40,6 +48,7 @@ export default function CmsAiAssistantModal({
   courseLevel,
   moduleTitle,
   unitTitle,
+  lessonContentText = '',
   onClose,
   onApplyLessonBlocks,
   onApplyExamConfig,
@@ -50,6 +59,7 @@ export default function CmsAiAssistantModal({
   courseLevel: string;
   moduleTitle: string;
   unitTitle: string;
+  lessonContentText?: string;
   onClose: () => void;
   onApplyLessonBlocks: (
     blocks: CmsBlock[],
@@ -61,6 +71,8 @@ export default function CmsAiAssistantModal({
 }) {
   const [tab, setTab] = useState<AiAssistantMode>(initialMode);
   const [prompt, setPrompt] = useState(unitTitle || '');
+  const [rawNotes, setRawNotes] = useState('');
+  const [quizCount, setQuizCount] = useState(2);
   const [extraNotes, setExtraNotes] = useState('');
   const [incluirVideo, setIncluirVideo] = useState(true);
   const [incluirQuiz, setIncluirQuiz] = useState(true);
@@ -91,6 +103,51 @@ export default function CmsAiAssistantModal({
 
     try {
       const headers = getAuthHeaders({ 'Content-Type': 'application/json' });
+
+      if (tab === 'notes_to_lesson') {
+        const res = await fetch('/api/v1/cms/ai', {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({
+            action: 'notes_to_lesson',
+            courseTitle,
+            lessonTitle: prompt.trim() || unitTitle,
+            rawNotes,
+            incluirVideo,
+            incluirQuiz,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok || !Array.isArray(data.blocks)) {
+          throw new Error(data.detail || 'No se pudieron estructurar tus apuntes.');
+        }
+        onApplyLessonBlocks(data.blocks, insertMode, {
+          titulo: data.titulo_sugerido,
+          duracion: data.duracion_estimada_minutos,
+        });
+        onClose();
+        return;
+      }
+
+      if (tab === 'quiz_from_lesson') {
+        const res = await fetch('/api/v1/cms/ai', {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({
+            action: 'quiz_from_lesson',
+            lessonTitle: unitTitle,
+            lessonContentText,
+            count: quizCount,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok || !Array.isArray(data.blocks) || data.blocks.length === 0) {
+          throw new Error(data.detail || 'No se pudo generar el quiz a partir de la clase.');
+        }
+        onApplyLessonBlocks(data.blocks, 'append');
+        onClose();
+        return;
+      }
 
       if (tab === 'lesson') {
         const res = await fetch('/api/v1/cms/ai', {
@@ -317,6 +374,8 @@ export default function CmsAiAssistantModal({
         {/* Pestañas de herramientas IA */}
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.45rem', marginBottom: '1.25rem' }}>
           {[
+            { id: 'notes_to_lesson', label: 'Apuntes → Lección', icon: <FileText size={14} /> },
+            { id: 'quiz_from_lesson', label: 'Quiz de esta Clase', icon: <HelpCircle size={14} /> },
             { id: 'lesson', label: 'Crear Lección', icon: <BookOpen size={14} /> },
             { id: 'video_script', label: 'Guion para Video', icon: <Video size={14} /> },
             { id: 'exam', label: 'Crear Examen', icon: <FileQuestion size={14} /> },
@@ -370,6 +429,95 @@ export default function CmsAiAssistantModal({
 
         {/* Formulario dinámico */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: '0.95rem' }}>
+          {tab === 'notes_to_lesson' ? (
+            <>
+              <div>
+                <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 700, color: 'var(--ac-heading)', marginBottom: '0.35rem' }}>
+                  Pega tus apuntes, borrador o transcripción del video
+                </label>
+                <textarea
+                  rows={7}
+                  value={rawNotes}
+                  onChange={(e) => setRawNotes(e.target.value)}
+                  placeholder="Pega aquí tus notas desordenadas, puntos clave de la clase o la transcripción de tu video. Gemini respetará tu contenido y lo organizará en bloques editoriales claros..."
+                  style={{
+                    width: '100%',
+                    background: 'var(--ac-surface-2)',
+                    border: '1px solid var(--ac-border-strong)',
+                    borderRadius: '10px',
+                    padding: '0.8rem 0.95rem',
+                    color: 'var(--ac-heading)',
+                    fontSize: '0.86rem',
+                    lineHeight: 1.6,
+                    outline: 'none',
+                  }}
+                />
+              </div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '1rem', fontSize: '0.82rem', color: 'var(--ac-prose)' }}>
+                <label style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem', cursor: 'pointer' }}>
+                  <input type="checkbox" checked={incluirVideo} onChange={(e) => setIncluirVideo(e.target.checked)} />
+                  Añadir bloque de Video arriba
+                </label>
+                <label style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem', cursor: 'pointer' }}>
+                  <input type="checkbox" checked={incluirQuiz} onChange={(e) => setIncluirQuiz(e.target.checked)} />
+                  Añadir Quiz de cierre
+                </label>
+                <select
+                  value={insertMode}
+                  onChange={(e) => setInsertMode(e.target.value as any)}
+                  style={{
+                    background: 'var(--ac-surface-2)',
+                    border: '1px solid var(--ac-border-strong)',
+                    borderRadius: '8px',
+                    padding: '0.3rem 0.65rem',
+                    color: 'var(--ac-heading)',
+                    fontSize: '0.78rem',
+                  }}
+                >
+                  <option value="replace">Reemplazar bloques actuales</option>
+                  <option value="append">Añadir debajo de los bloques actuales</option>
+                </select>
+              </div>
+            </>
+          ) : tab === 'quiz_from_lesson' ? (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
+              <div
+                style={{
+                  padding: '0.85rem 1rem',
+                  borderRadius: '10px',
+                  background: 'var(--ac-surface-2)',
+                  border: '1px solid var(--ac-border)',
+                  fontSize: '0.82rem',
+                  color: 'var(--ac-prose)',
+                }}
+              >
+                {lessonContentText.trim().length >= 30 ? (
+                  <>
+                    Gemini leerá automáticamente los <strong>{lessonContentText.trim().length} caracteres</strong>{' '}
+                    de contenido de <strong>{unitTitle}</strong> y añadirá quizzes interactivos al final de la lección.
+                  </>
+                ) : (
+                  <span style={{ color: '#d97706' }}>
+                    Agrega primero al menos un párrafo de contenido en esta lección para generar preguntas exactas sobre ella.
+                  </span>
+                )}
+              </div>
+              <div>
+                <label style={{ display: 'block', fontSize: '0.8rem', color: 'var(--ac-prose)', marginBottom: '0.3rem' }}>
+                  Cantidad de quizzes a generar: <strong style={{ color: 'var(--ac-accent)' }}>{quizCount}</strong>
+                </label>
+                <input
+                  type="range"
+                  min={1}
+                  max={5}
+                  value={quizCount}
+                  onChange={(e) => setQuizCount(Number(e.target.value))}
+                  style={{ width: '100%', accentColor: '#4f46e5' }}
+                />
+              </div>
+            </div>
+          ) : (
+          <>
           <div>
             <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 700, color: 'var(--ac-heading)', marginBottom: '0.35rem' }}>
               {tab === 'lesson'
@@ -505,6 +653,8 @@ export default function CmsAiAssistantModal({
               }}
             />
           </div>
+          </>
+          )}
 
           <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
             <button
@@ -528,13 +678,17 @@ export default function CmsAiAssistantModal({
               {loading ? <Loader2 size={16} /> : <Wand2 size={16} />}
               {loading
                 ? 'Generando con Gemini IA...'
-                : tab === 'lesson'
-                  ? 'Generar Lección Completa'
-                  : tab === 'video_script'
-                    ? 'Generar Guion de Video'
-                    : tab === 'exam'
-                      ? 'Generar Preguntas del Examen'
-                      : 'Generar Laboratorio Práctico'}
+                : tab === 'notes_to_lesson'
+                  ? 'Convertir mis Apuntes en Lección'
+                  : tab === 'quiz_from_lesson'
+                    ? `Añadir ${quizCount} Quiz(zes) de esta Clase`
+                    : tab === 'lesson'
+                      ? 'Generar Lección Completa'
+                      : tab === 'video_script'
+                        ? 'Generar Guion de Video'
+                        : tab === 'exam'
+                          ? 'Generar Preguntas del Examen'
+                          : 'Generar Laboratorio Práctico'}
             </button>
           </div>
         </div>

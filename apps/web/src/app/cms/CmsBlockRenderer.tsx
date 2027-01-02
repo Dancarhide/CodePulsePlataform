@@ -1031,6 +1031,7 @@ export default function CmsBlockRenderer({
 
       case 'video': {
         const videoInfo = getVideoEmbedUrl(block.mediaUrl || '');
+        const chapters = Array.isArray(block.videoChapters) ? block.videoChapters : [];
         return (
           <div style={{ width: '100%' }}>
             <div
@@ -1038,48 +1039,48 @@ export default function CmsBlockRenderer({
                 position: 'relative',
                 width: '100%',
                 paddingTop: videoInfo.kind === 'empty' ? '0' : '56.25%',
-                borderRadius: '16px',
+                borderRadius: '14px',
                 overflow: 'hidden',
                 border:
                   videoInfo.kind === 'empty'
-                    ? '1.5px dashed rgba(160, 102, 255, 0.55)'
-                    : '1px solid rgba(168, 85, 247, 0.35)',
+                    ? '1.5px dashed var(--ac-border-strong, rgba(160, 102, 255, 0.55))'
+                    : '1px solid var(--ac-border, rgba(168, 85, 247, 0.35))',
                 background:
                   videoInfo.kind === 'empty'
-                    ? 'linear-gradient(135deg, rgba(24, 11, 46, 0.92), rgba(10, 5, 22, 0.95))'
+                    ? 'var(--ac-surface-2, #120924)'
                     : '#05020a',
               }}
             >
               {videoInfo.kind === 'empty' ? (
                 <div
                   style={{
-                    padding: '2.5rem 1.5rem',
+                    padding: '2.25rem 1.5rem',
                     textAlign: 'center',
                     display: 'flex',
                     flexDirection: 'column',
                     alignItems: 'center',
-                    gap: '0.65rem',
+                    gap: '0.55rem',
                   }}
                 >
                   <div
                     style={{
-                      width: 56,
-                      height: 56,
-                      borderRadius: '16px',
-                      background: 'rgba(160, 0, 255, 0.2)',
-                      border: '1px solid #a066ff',
+                      width: 48,
+                      height: 48,
+                      borderRadius: '12px',
+                      background: 'var(--ac-accent-soft, rgba(160, 0, 255, 0.2))',
+                      border: '1px solid var(--ac-border-strong, #a066ff)',
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'center',
-                      fontSize: '1.5rem',
+                      fontSize: '1.3rem',
                     }}
                   >
                     🎥
                   </div>
-                  <div style={{ fontFamily: "'Outfit', sans-serif", fontWeight: 800, fontSize: '1.08rem', color: '#ffffff' }}>
-                    Espacio Listo para tu Video de Clase
+                  <div style={{ fontFamily: "'Plus Jakarta Sans', 'Outfit', sans-serif", fontWeight: 700, fontSize: '1.02rem', color: 'var(--ac-heading, #ffffff)' }}>
+                    Espacio listo para tu video de clase
                   </div>
-                  <p style={{ margin: 0, maxWidth: 460, fontSize: '0.84rem', color: '#cbd5e1', lineHeight: 1.55 }}>
+                  <p style={{ margin: 0, maxWidth: 460, fontSize: '0.84rem', color: 'var(--ac-muted, #94a3b8)', lineHeight: 1.55 }}>
                     {editable
                       ? 'Haz clic en este bloque y pega la URL de YouTube, Vimeo, Loom, Google Drive o un archivo .mp4 en el panel derecho.'
                       : 'El video de esta clase estará disponible muy pronto.'}
@@ -1114,6 +1115,42 @@ export default function CmsBlockRenderer({
                 />
               )}
             </div>
+            {chapters.length > 0 && (
+              <div
+                style={{
+                  marginTop: '0.65rem',
+                  display: 'flex',
+                  flexWrap: 'wrap',
+                  alignItems: 'center',
+                  gap: '0.4rem',
+                }}
+              >
+                <span style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--ac-muted, #94a3b8)' }}>
+                  Capítulos:
+                </span>
+                {chapters.map((ch, idx) => (
+                  <span
+                    key={idx}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '0.3rem',
+                      padding: '0.22rem 0.55rem',
+                      borderRadius: '7px',
+                      background: 'var(--ac-surface-2, rgba(255,255,255,0.05))',
+                      border: '1px solid var(--ac-border, rgba(255,255,255,0.12))',
+                      fontSize: '0.74rem',
+                      color: 'var(--ac-prose, #e2e8f0)',
+                    }}
+                  >
+                    <strong style={{ fontFamily: 'monospace', color: 'var(--ac-accent, #a78bfa)' }}>
+                      {ch.time}
+                    </strong>
+                    {ch.title}
+                  </span>
+                ))}
+              </div>
+            )}
             {block.caption && (
               <div
                 style={{
